@@ -1,0 +1,2787 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>StockPulse — Family & Home Inventory Manager</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'Heebo', 'system-ui', '-apple-system', 'sans-serif'],
+          },
+          colors: {
+            brand: {
+              50: '#eef2ff',
+              100: '#e0e7ff',
+              200: '#c7d2fe',
+              500: '#6366f1',
+              600: '#4f46e5',
+              700: '#4338ca',
+              900: '#312e81',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body { font-family: 'Inter', 'Heebo', system-ui, sans-serif; background-color: #f8fafc; color: #0f172a; }
+    /* Custom scrollbar */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+
+    /* Swipe-to-delete card container */
+    .swipe-wrapper {
+      position: relative;
+      overflow: hidden;
+      border-radius: 0.875rem;
+    }
+    .swipe-bg {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(90deg, #ef4444, #dc2626);
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      padding: 0 1.25rem;
+      color: white;
+      font-weight: 600;
+      font-size: 0.875rem;
+      gap: 0.5rem;
+      border-radius: 0.875rem;
+    }
+    [dir="rtl"] .swipe-bg {
+      justify-content: flex-start;
+    }
+    .swipe-card {
+      position: relative;
+      z-index: 1;
+      transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+      will-change: transform;
+    }
+    .swipe-card.swiping {
+      transition: none;
+    }
+
+    /* Pulse badge for low stock */
+    @keyframes softPulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.65; }
+    }
+    .alert-pulse { animation: softPulse 2.2s infinite ease-in-out; }
+
+    /* Modal backdrop */
+    .modal-backdrop {
+      background-color: rgba(15, 23, 42, 0.55);
+      backdrop-filter: blur(3px);
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col md:flex-row overflow-x-hidden">
+
+  <!-- Mobile Sidebar Backdrop -->
+  <div id="sidebarBackdrop" class="fixed inset-0 bg-slate-900/50 z-30 hidden md:hidden" onclick="toggleSidebar(false)"></div>
+
+  <!-- Sidebar Navigation -->
+  <aside id="sidebar" class="fixed md:sticky top-0 inset-y-0 start-0 z-40 w-72 bg-slate-900 text-slate-100 flex flex-col transition-transform duration-200 -translate-x-full rtl:translate-x-full md:translate-x-0 md:rtl:translate-x-0 h-screen shrink-0 shadow-xl md:shadow-none">
+    <!-- App Logo & Title -->
+    <div class="p-4 border-b border-slate-800 flex items-center justify-between">
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-xl bg-brand-600 flex items-center justify-center text-white font-bold shadow-md shadow-brand-600/30">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/>
+          </svg>
+        </div>
+        <div>
+          <h1 class="font-bold text-base tracking-tight text-white leading-tight">StockPulse</h1>
+          <p id="cloudStatusMini" class="text-[11px] text-slate-400 flex items-center gap-1.5">
+            <span id="cloudDot" class="w-2 h-2 rounded-full bg-amber-400 inline-block"></span>
+            <span id="cloudStatusLabel">Local Offline Mode</span>
+          </p>
+        </div>
+      </div>
+      <button class="md:hidden p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800" onclick="toggleSidebar(false)" aria-label="Close sidebar">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+      </button>
+    </div>
+
+    <!-- Active Warehouse Selector & Sharing -->
+    <div class="p-3.5 bg-slate-800/60 border-b border-slate-800 space-y-2.5">
+      <div class="flex items-center justify-between">
+        <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400" data-i18n="activeWarehouse">Active Warehouse</span>
+        <span id="warehouseSyncBadge" class="text-[10px] px-1.5 py-0.5 rounded bg-slate-700 text-slate-300 font-medium">Local</span>
+      </div>
+      <div class="flex gap-1.5">
+        <select id="warehouseSelect" onchange="switchWarehouse(this.value)" class="flex-1 min-w-0 bg-slate-900 border border-slate-700 text-white text-sm rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-brand-500 truncate"></select>
+        <button onclick="openWarehouseModal()" title="Manage & Share Warehouse" class="px-2.5 py-1.5 bg-brand-600 hover:bg-brand-500 text-white rounded-lg text-xs font-medium flex items-center gap-1 shrink-0 transition" data-i18n-title="manageWarehouse">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z"/></svg>
+          <span data-i18n="shareBtn">Share</span>
+        </button>
+      </div>
+      <div class="flex gap-1.5">
+        <button onclick="openJoinWarehouseModal()" class="flex-1 py-1.5 px-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 rounded-lg text-xs font-medium flex items-center justify-center gap-1.5 transition">
+          <svg class="w-3.5 h-3.5 text-emerald-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z"/></svg>
+          <span data-i18n="joinWithKey">Join with Key</span>
+        </button>
+        <button onclick="createNewWarehousePrompt()" class="py-1.5 px-2.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 rounded-lg text-xs font-medium transition" title="New Warehouse">+ <span data-i18n="newShort">New</span></button>
+      </div>
+    </div>
+
+    <!-- Navigation: Smart Views & Lists -->
+    <div class="flex-1 overflow-y-auto p-3 space-y-4">
+      <!-- Smart Views -->
+      <div class="space-y-1">
+        <button id="navAllAlerts" onclick="selectView('alerts')" class="w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition text-slate-300 hover:bg-slate-800 hover:text-white">
+          <span class="flex items-center gap-2.5">
+            <span class="w-6 h-6 rounded-lg bg-rose-500/20 text-rose-400 flex items-center justify-center">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+            </span>
+            <span data-i18n="allLowStock">Low-Stock Alerts</span>
+          </span>
+          <span id="globalAlertCount" class="px-2 py-0.5 text-xs font-bold rounded-full bg-rose-500 text-white">0</span>
+        </button>
+
+        <button id="navAllItems" onclick="selectView('all')" class="w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition text-slate-300 hover:bg-slate-800 hover:text-white">
+          <span class="flex items-center gap-2.5">
+            <span class="w-6 h-6 rounded-lg bg-indigo-500/20 text-indigo-400 flex items-center justify-center">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 10h16M4 14h16M4 18h16"/></svg>
+            </span>
+            <span data-i18n="allWarehouseItems">All Items</span>
+          </span>
+          <span id="globalItemCount" class="text-xs text-slate-400 font-medium">0</span>
+        </button>
+      </div>
+
+      <!-- Inventory Lists -->
+      <div>
+        <div class="flex items-center justify-between px-2 mb-1.5">
+          <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400" data-i18n="inventoryLists">Inventory Lists</span>
+          <button onclick="openListModal()" class="text-xs text-brand-400 hover:text-brand-300 font-semibold flex items-center gap-0.5">
+            <span>+</span> <span data-i18n="addList">Add List</span>
+          </button>
+        </div>
+        <div id="listsContainer" class="space-y-1"></div>
+      </div>
+    </div>
+
+    <!-- Bottom Cloud Sync & Backup Footer -->
+    <div class="p-3 border-t border-slate-800 space-y-2 bg-slate-950/40">
+      <button onclick="openCloudModal()" class="w-full py-2 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-left flex items-center justify-between transition">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div id="userAvatarBox" class="w-7 h-7 rounded-full bg-brand-600/30 border border-brand-500/40 flex items-center justify-center text-xs font-bold text-brand-300 shrink-0">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 15a4 4 0 004 4h9a5 5 0 10-.1-9.999 5.002 5.002 0 10-9.78 2.096A4.001 4.001 0 003 15z"/></svg>
+          </div>
+          <div class="min-w-0">
+            <div id="sidebarUserTitle" class="text-xs font-semibold text-white truncate" data-i18n="cloudAccount">Cloud & Google Login</div>
+            <div id="sidebarUserSub" class="text-[11px] text-slate-400 truncate">stockpulse-d76da</div>
+          </div>
+        </div>
+        <svg class="w-4 h-4 text-slate-400 shrink-0 rtl:rotate-180" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+      </button>
+
+      <div class="grid grid-cols-2 gap-1.5">
+        <button onclick="openBackupModal()" class="py-1.5 px-2 rounded-lg bg-slate-800/80 hover:bg-slate-800 text-slate-300 text-xs font-medium flex items-center justify-center gap-1.5 transition">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+          <span data-i18n="backupBtn">Backup</span>
+        </button>
+        <button onclick="downloadTesterHtml()" class="py-1.5 px-2 rounded-lg bg-slate-800/80 hover:bg-slate-800 text-slate-300 text-xs font-medium flex items-center justify-center gap-1.5 transition">
+          <svg class="w-3.5 h-3.5 text-emerald-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+          <span data-i18n="shareAppHtml">Share HTML</span>
+        </button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Main Workspace Area -->
+  <main class="flex-1 flex flex-col min-w-0 min-h-screen">
+    <!-- Top Header -->
+    <header class="sticky top-0 z-20 bg-white/90 backdrop-blur border-b border-slate-200 px-4 py-3">
+      <div class="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-3">
+        <!-- Left: Hamburger + Current List Title -->
+        <div class="flex items-center gap-3 min-w-0">
+          <button onclick="toggleSidebar(true)" class="md:hidden p-2 rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-100" aria-label="Open menu">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/></svg>
+          </button>
+          <div class="min-w-0">
+            <div class="flex items-center gap-2">
+              <h2 id="viewTitle" class="text-lg sm:text-xl font-bold text-slate-900 truncate">Kitchen Pantry</h2>
+              <span id="viewBadge" class="px-2 py-0.5 text-xs font-semibold rounded-full bg-slate-100 text-slate-600">0</span>
+            </div>
+            <p id="viewSubtitle" class="text-xs text-slate-500 truncate">Home Warehouse</p>
+          </div>
+        </div>
+
+        <!-- Right: Action Buttons & Language Switcher -->
+        <div class="flex items-center gap-2 flex-wrap">
+          <!-- Language Selector -->
+          <select id="langSelect" onchange="changeLanguage(this.value)" aria-label="Language" class="bg-slate-100 hover:bg-slate-200/70 text-slate-700 text-xs font-semibold rounded-xl px-2.5 py-2 border border-slate-200 focus:outline-none focus:border-brand-500 cursor-pointer">
+            <option value="en">EN</option>
+            <option value="he">עב</option>
+            <option value="es">ES</option>
+            <option value="fr">FR</option>
+            <option value="ru">RU</option>
+          </select>
+
+          <button onclick="openShelvingModal()" class="px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1.5 transition">
+            <svg class="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/></svg>
+            <span class="hidden sm:inline" data-i18n="manageShelving">Shelving</span>
+          </button>
+
+          <button onclick="openFieldsModal()" class="px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1.5 transition">
+            <svg class="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"/></svg>
+            <span class="hidden sm:inline" data-i18n="manageFields">Fields</span>
+          </button>
+
+          <button onclick="copySupermarketList()" class="px-3 py-2 rounded-xl border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-800 text-xs font-semibold flex items-center gap-1.5 transition">
+            <svg class="w-4 h-4 text-amber-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z"/></svg>
+            <span class="hidden sm:inline" data-i18n="copyGroceryList">Supermarket List</span>
+          </button>
+
+          <button onclick="openItemModal()" class="px-3.5 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs sm:text-sm font-semibold flex items-center gap-1.5 shadow-sm shadow-brand-600/20 transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
+            <span data-i18n="addItem">Add Item</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Local File / Sandbox Info Banner (shown automatically on file:// or preview iframes) -->
+    <div id="environmentBanner" class="hidden bg-amber-50 border-b border-amber-200 px-4 py-2.5 text-xs text-amber-900">
+      <div class="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <svg class="w-4 h-4 text-amber-600 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+          <span id="environmentBannerText"></span>
+        </div>
+        <button onclick="document.getElementById('environmentBanner').classList.add('hidden')" class="text-amber-700 hover:text-amber-950 font-semibold underline">Dismiss</button>
+      </div>
+    </div>
+
+    <!-- Search & Filter Toolbar -->
+    <div class="bg-white border-b border-slate-200 px-4 py-2.5">
+      <div class="max-w-6xl mx-auto flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+        <div class="relative flex-1">
+          <svg class="w-4 h-4 text-slate-400 absolute start-3 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+          <input id="searchInput" type="text" oninput="renderItems()" placeholder="Search items, description, shelving, custom fields..." data-i18n-placeholder="searchPlaceholder" class="w-full ps-9 pe-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:bg-white focus:border-brand-500 transition" />
+        </div>
+
+        <div class="flex items-center gap-2 overflow-x-auto pb-0.5 sm:pb-0">
+          <select id="locationFilter" onchange="renderItems()" class="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-medium text-slate-700 focus:outline-none focus:border-brand-500">
+            <option value="" data-i18n="allLocations">All Shelving</option>
+          </select>
+
+          <select id="statusFilter" onchange="renderItems()" class="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-medium text-slate-700 focus:outline-none focus:border-brand-500">
+            <option value="all" data-i18n="filterAll">All Stock</option>
+            <option value="low" data-i18n="filterLow">Low Stock Only</option>
+            <option value="ok" data-i18n="filterOk">In Stock Only</option>
+          </select>
+
+          <select id="sortSelect" onchange="renderItems()" class="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-medium text-slate-700 focus:outline-none focus:border-brand-500">
+            <option value="alertFirst" data-i18n="sortAlerts">Sort: Alerts First</option>
+            <option value="nameAsc" data-i18n="sortName">Sort: Name A–Z</option>
+            <option value="locationAsc" data-i18n="sortLocation">Sort: Shelving</option>
+            <option value="updatedDesc" data-i18n="sortRecent">Sort: Recently Updated</option>
+          </select>
+        </div>
+      </div>
+    </div>
+
+    <!-- Main Items Grid -->
+    <div class="flex-1 p-4 max-w-6xl w-full mx-auto">
+      <div id="itemsGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5"></div>
+
+      <!-- Empty State -->
+      <div id="emptyState" class="hidden flex-col items-center justify-center text-center py-16 px-4">
+        <div class="w-16 h-16 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mb-4">
+          <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/></svg>
+        </div>
+        <h3 class="text-base font-bold text-slate-800 mb-1" data-i18n="emptyTitle">No items found</h3>
+        <p class="text-sm text-slate-500 max-w-sm mb-4" data-i18n="emptyDesc">Add your first item to start tracking quantities, shelving locations, and low-stock alerts.</p>
+        <button onclick="openItemModal()" class="px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold shadow-sm transition" data-i18n="addItem">Add Item</button>
+      </div>
+    </div>
+  </main>
+
+  <!-- ==================== MODALS ==================== -->
+
+  <!-- 1. Add / Edit Item Modal -->
+  <div id="itemModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 modal-backdrop">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-lg w-full max-h-[92vh] flex flex-col overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+        <h3 id="itemModalTitle" class="text-base font-bold text-slate-900">Add Item</h3>
+        <button onclick="closeModal('itemModal')" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <form id="itemForm" onsubmit="saveItemForm(event)" class="p-5 overflow-y-auto space-y-4">
+        <input type="hidden" id="itemId" />
+
+        <!-- Target List -->
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1" data-i18n="fieldList">Inventory List</label>
+          <select id="itemListId" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:border-brand-500 bg-white"></select>
+        </div>
+
+        <!-- Name -->
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1"><span data-i18n="fieldName">Item Name</span> *</label>
+          <input id="itemName" type="text" required placeholder="e.g., Whole Milk, AA Batteries" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:border-brand-500" />
+        </div>
+
+        <!-- Description -->
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1" data-i18n="fieldDesc">Description / Notes</label>
+          <input id="itemDesc" type="text" placeholder="Brand, size, flavor, barcode..." class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:border-brand-500" />
+        </div>
+
+        <!-- Quantity, Unit & Min Quantity -->
+        <div class="grid grid-cols-3 gap-2.5">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1" data-i18n="fieldQty">Quantity</label>
+            <input id="itemQty" type="number" step="any" min="0" value="1" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:border-brand-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1" data-i18n="fieldUnit">Unit</label>
+            <select id="itemUnit" class="w-full rounded-xl border border-slate-300 px-2.5 py-2 text-sm bg-white focus:outline-none focus:border-brand-500">
+              <option value="pcs">pcs</option>
+              <option value="kg">kg</option>
+              <option value="g">g</option>
+              <option value="L">L</option>
+              <option value="ml">ml</option>
+              <option value="oz">oz</option>
+              <option value="lb">lb</option>
+              <option value="pack">pack</option>
+              <option value="box">box</option>
+              <option value="bottle">bottle</option>
+              <option value="can">can</option>
+              <option value="jar">jar</option>
+              <option value="bag">bag</option>
+              <option value="roll">roll</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1" data-i18n="fieldMinQty">Min Alert</label>
+            <input id="itemMinQty" type="number" step="any" min="0" value="1" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:border-brand-500" />
+          </div>
+        </div>
+
+        <!-- Location / Shelving Combobox -->
+        <div>
+          <div class="flex items-center justify-between mb-1">
+            <label class="block text-xs font-semibold text-slate-700" data-i18n="fieldLocation">Location / Shelving</label>
+            <button type="button" onclick="openShelvingModal()" class="text-xs font-semibold text-brand-600 hover:text-brand-700" data-i18n="editShelvingList">Edit shelving list</button>
+          </div>
+          <input id="itemLocation" type="text" list="shelvingDatalist" placeholder="Select or type shelf location..." class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:border-brand-500" />
+          <datalist id="shelvingDatalist"></datalist>
+          <div id="shelvingQuickChips" class="flex flex-wrap gap-1.5 mt-2"></div>
+        </div>
+
+        <!-- Photo Upload & Preview -->
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1" data-i18n="fieldPhoto">Photo (Auto-compressed)</label>
+          <div class="flex items-center gap-3">
+            <label class="flex-1 cursor-pointer border-2 border-dashed border-slate-300 hover:border-brand-500 rounded-xl p-3 text-center transition">
+              <span class="text-xs font-semibold text-brand-600" data-i18n="choosePhoto">Take or Upload Photo</span>
+              <input id="itemPhotoInput" type="file" accept="image/*" onchange="handlePhotoUpload(event)" class="hidden" />
+            </label>
+            <div id="itemPhotoPreviewBox" class="hidden relative w-16 h-16 rounded-xl overflow-hidden border border-slate-200 shrink-0">
+              <img id="itemPhotoPreview" src="" alt="Preview" class="w-full h-full object-cover" />
+              <button type="button" onclick="clearItemPhoto()" class="absolute top-0.5 end-0.5 w-5 h-5 rounded-full bg-slate-900/75 text-white text-xs flex items-center justify-center">×</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Dynamic Custom Fields -->
+        <div id="itemCustomFieldsContainer" class="space-y-3 pt-1"></div>
+
+        <div class="pt-2 flex items-center justify-end gap-2 border-t border-slate-100">
+          <button type="button" onclick="closeModal('itemModal')" class="px-4 py-2 rounded-xl border border-slate-200 text-slate-700 text-sm font-semibold hover:bg-slate-50" data-i18n="cancelBtn">Cancel</button>
+          <button type="submit" class="px-5 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold shadow-sm" data-i18n="saveBtn">Save Item</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 2. Move Item Modal -->
+  <div id="moveModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 modal-backdrop">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-sm w-full p-5 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-bold text-slate-900" data-i18n="moveItemTitle">Move Item to List</h3>
+        <button onclick="closeModal('moveModal')" class="p-1 text-slate-400 hover:text-slate-700">×</button>
+      </div>
+      <p id="moveItemName" class="text-sm font-medium text-slate-600"></p>
+      <select id="moveTargetListSelect" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white focus:outline-none focus:border-brand-500"></select>
+      <div class="flex justify-end gap-2">
+        <button onclick="closeModal('moveModal')" class="px-4 py-2 rounded-xl border border-slate-200 text-sm font-semibold text-slate-700" data-i18n="cancelBtn">Cancel</button>
+        <button onclick="confirmMoveItem()" class="px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold" data-i18n="moveBtn">Move</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3. Add / Rename List Modal -->
+  <div id="listModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 modal-backdrop">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-sm w-full p-5 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 id="listModalTitle" class="text-base font-bold text-slate-900">New Inventory List</h3>
+        <button onclick="closeModal('listModal')" class="p-1 text-slate-400 hover:text-slate-700">×</button>
+      </div>
+      <input type="hidden" id="editListId" />
+      <div>
+        <label class="block text-xs font-semibold text-slate-700 mb-1" data-i18n="listNameLabel">List Name</label>
+        <input id="listNameInput" type="text" placeholder="e.g., Freezer, Garage, Pharmacy" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:border-brand-500" />
+      </div>
+      <div class="flex justify-end gap-2">
+        <button onclick="closeModal('listModal')" class="px-4 py-2 rounded-xl border border-slate-200 text-sm font-semibold text-slate-700" data-i18n="cancelBtn">Cancel</button>
+        <button onclick="saveListForm()" class="px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold" data-i18n="saveBtn">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 4. Manage Shelving Modal -->
+  <div id="shelvingModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 modal-backdrop">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full max-h-[88vh] flex flex-col overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+        <h3 class="text-base font-bold text-slate-900" data-i18n="manageShelvingTitle">Manage Shelving Locations</h3>
+        <button onclick="closeModal('shelvingModal')" class="p-1 text-slate-400 hover:text-slate-700">×</button>
+      </div>
+      <div class="p-5 overflow-y-auto space-y-4">
+        <div class="flex gap-2">
+          <input id="newShelfInput" type="text" placeholder="Add new shelf (e.g., Pantry - Top)" class="flex-1 rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:border-brand-500" onkeydown="if(event.key==='Enter'){event.preventDefault();addShelfPreset();}" />
+          <button onclick="addShelfPreset()" class="px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold" data-i18n="addBtn">Add</button>
+        </div>
+        <div class="flex items-center justify-between text-xs text-slate-500">
+          <label class="flex items-center gap-1.5 cursor-pointer">
+            <input id="cascadeShelfRename" type="checkbox" checked class="rounded text-brand-600" />
+            <span data-i18n="cascadeShelfHint">Update existing items when renaming</span>
+          </label>
+          <button onclick="sortShelvesAlpha()" class="text-brand-600 font-semibold hover:underline">A–Z</button>
+        </div>
+        <div id="shelvingListContainer" class="space-y-2"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 5. Manage Global Custom Fields Modal -->
+  <div id="fieldsModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 modal-backdrop">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full max-h-[88vh] flex flex-col overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+        <h3 class="text-base font-bold text-slate-900" data-i18n="manageFieldsTitle">Global Custom Item Fields</h3>
+        <button onclick="closeModal('fieldsModal')" class="p-1 text-slate-400 hover:text-slate-700">×</button>
+      </div>
+      <div class="p-5 overflow-y-auto space-y-4">
+        <p class="text-xs text-slate-500" data-i18n="fieldsHint">Fields added here automatically appear on all items across every list in this warehouse.</p>
+        <div class="flex gap-2">
+          <input id="newFieldName" type="text" placeholder="Field name (e.g., Expiry Date, Brand)" class="flex-1 rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:border-brand-500" />
+          <select id="newFieldType" class="rounded-xl border border-slate-300 px-2.5 py-2 text-sm bg-white">
+            <option value="text">Text</option>
+            <option value="number">Number</option>
+            <option value="date">Date</option>
+          </select>
+          <button onclick="addCustomField()" class="px-3.5 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold" data-i18n="addBtn">Add</button>
+        </div>
+        <div id="customFieldsList" class="space-y-2"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 6. Warehouse Sharing & Access Key Modal -->
+  <div id="warehouseModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 modal-backdrop">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full max-h-[90vh] flex flex-col overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+        <h3 class="text-base font-bold text-slate-900" data-i18n="warehouseShareTitle">Warehouse Settings & Family Sharing</h3>
+        <button onclick="closeModal('warehouseModal')" class="p-1 text-slate-400 hover:text-slate-700">×</button>
+      </div>
+      <div class="p-5 overflow-y-auto space-y-4">
+        <!-- Rename Warehouse -->
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1" data-i18n="warehouseNameLabel">Warehouse Name</label>
+          <div class="flex gap-2">
+            <input id="whNameInput" type="text" class="flex-1 rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+            <button onclick="renameCurrentWarehouse()" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold" data-i18n="saveBtn">Save</button>
+          </div>
+        </div>
+
+        <!-- Access Key Box -->
+        <div class="p-3.5 rounded-xl bg-indigo-50 border border-indigo-100 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold text-indigo-950" data-i18n="accessKeyLabel">Warehouse Access Key</span>
+            <button onclick="regenerateWarehouseKey()" class="text-xs font-semibold text-indigo-600 hover:underline" data-i18n="regenerateKey">Regenerate Key</button>
+          </div>
+          <div class="flex gap-2">
+            <input id="whAccessKeyInput" type="text" readonly class="flex-1 font-mono text-sm font-bold bg-white border border-indigo-200 rounded-lg px-3 py-1.5 text-indigo-900" />
+            <button onclick="copyInviteCode()" class="px-3 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold shrink-0" data-i18n="copyInviteBtn">Copy Invite Code</button>
+          </div>
+          <p class="text-[11px] text-indigo-800/80" data-i18n="inviteExplain">Share this Invite Code (Warehouse ID + Key) with family members. They must sign in and enter this key to unlock all lists in this warehouse.</p>
+        </div>
+
+        <!-- Cloud Sync Status for this Warehouse -->
+        <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold text-slate-800" data-i18n="cloudSyncStatus">Cloud Sync Status</span>
+            <span id="whModalCloudBadge" class="text-xs font-semibold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">Offline</span>
+          </div>
+          <p id="whModalMembersText" class="text-xs text-slate-600"></p>
+          <button onclick="pushWarehouseToCloud()" class="w-full py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition" data-i18n="syncNowBtn">Sync Warehouse to Firebase Now</button>
+        </div>
+
+        <div class="pt-2 border-t border-slate-100 flex justify-between items-center">
+          <button onclick="deleteCurrentWarehouse()" class="text-xs font-semibold text-rose-600 hover:underline" data-i18n="deleteWarehouseBtn">Delete Warehouse</button>
+          <button onclick="closeModal('warehouseModal')" class="px-4 py-1.5 rounded-xl bg-slate-100 text-slate-700 text-xs font-semibold" data-i18n="closeBtn">Close</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 7. Join Shared Warehouse Modal -->
+  <div id="joinWarehouseModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 modal-backdrop">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-sm w-full p-5 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-bold text-slate-900" data-i18n="joinWarehouseTitle">Join Shared Warehouse</h3>
+        <button onclick="closeModal('joinWarehouseModal')" class="p-1 text-slate-400 hover:text-slate-700">×</button>
+      </div>
+      <p class="text-xs text-slate-600" data-i18n="joinWarehouseDesc">Paste the Invite Code (warehouseId::accessKey) shared by your family member. You must be signed in to connect.</p>
+      <div>
+        <label class="block text-xs font-semibold text-slate-700 mb-1" data-i18n="inviteCodeLabel">Invite Code or Warehouse ID::Key</label>
+        <input id="joinInviteInput" type="text" placeholder="wh_xxxxxx::SP-1234-ABCD" class="w-full font-mono rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:border-brand-500" />
+      </div>
+      <div class="flex justify-end gap-2">
+        <button onclick="closeModal('joinWarehouseModal')" class="px-4 py-2 rounded-xl border border-slate-200 text-sm font-semibold text-slate-700" data-i18n="cancelBtn">Cancel</button>
+        <button onclick="submitJoinWarehouse()" class="px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold" data-i18n="joinBtn">Unlock & Join</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 8. Cloud & Google Account Modal -->
+  <div id="cloudModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 modal-backdrop">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-lg w-full max-h-[92vh] flex flex-col overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <h3 class="text-base font-bold text-slate-900" data-i18n="cloudModalTitle">Cloud Database & Account</h3>
+          <span id="cloudModalHeaderDot" class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
+        </div>
+        <button onclick="closeModal('cloudModal')" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100">×</button>
+      </div>
+
+      <div class="p-5 overflow-y-auto space-y-4">
+        <!-- Auth Card -->
+        <div class="p-4 rounded-2xl border border-slate-200 bg-slate-50/70 space-y-3">
+          <div class="flex items-center justify-between">
+            <span id="authStatusPill" class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-200 text-slate-700" data-i18n="notSignedIn">Not Signed In</span>
+            <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">1. Family Member Account</span>
+          </div>
+
+          <!-- Signed Out View -->
+          <div id="signedOutPanel" class="space-y-3">
+            <button type="button" onclick="signInWithGoogle()" class="w-full py-2.5 px-4 rounded-xl bg-white hover:bg-slate-50 border border-slate-300 text-slate-800 text-sm font-semibold flex items-center justify-center gap-2.5 shadow-sm transition">
+              <svg class="w-5 h-5" viewBox="0 0 24 24">
+                <path fill="#4285F4" d="M23.745 12.27c0-.79-.07-1.54-.19-2.27h-11.3v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"/>
+                <path fill="#34A853" d="M12.255 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96h-3.98v3.09C3.515 21.3 7.565 24 12.255 24z"/>
+                <path fill="#FBBC05" d="M5.525 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62h-3.98a11.86 11.86 0 000 10.76l3.98-3.09z"/>
+                <path fill="#EA4335" d="M12.255 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C18.205 1.19 15.495 0 12.255 0c-4.69 0-8.74 2.7-10.71 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"/>
+              </svg>
+              <span data-i18n="continueGoogle">Continue with Google</span>
+            </button>
+
+            <details class="text-xs">
+              <summary class="cursor-pointer text-brand-600 font-semibold select-none" data-i18n="emailLoginToggle">Or sign in / register with Email & Password</summary>
+              <div class="mt-2.5 space-y-2 pt-2 border-t border-slate-200">
+                <input id="authEmail" type="email" placeholder="Email address" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white" />
+                <input id="authPass" type="password" placeholder="Password (min 6 chars)" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white" />
+                <div class="grid grid-cols-2 gap-2">
+                  <button type="button" onclick="emailSignIn(false)" class="py-2 rounded-xl bg-slate-800 text-white font-semibold hover:bg-slate-700" data-i18n="signInBtn">Sign In</button>
+                  <button type="button" onclick="emailSignIn(true)" class="py-2 rounded-xl bg-brand-600 text-white font-semibold hover:bg-brand-700" data-i18n="registerBtn">Create Account</button>
+                </div>
+              </div>
+            </details>
+          </div>
+
+          <!-- Signed In View -->
+          <div id="signedInPanel" class="hidden flex items-center justify-between gap-3">
+            <div class="min-w-0">
+              <p id="signedInName" class="text-sm font-bold text-slate-900 truncate"></p>
+              <p id="signedInEmail" class="text-xs text-slate-500 truncate"></p>
+            </div>
+            <button type="button" onclick="signOutFirebase()" class="px-3.5 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 text-xs font-semibold text-slate-700 shrink-0" data-i18n="signOutBtn">Sign Out</button>
+          </div>
+        </div>
+
+        <!-- Embedded Firebase Project Info -->
+        <div class="p-4 rounded-2xl border border-slate-200 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800">Embedded: stockpulse-d76da</span>
+            <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">2. Firebase Project</span>
+          </div>
+          <p class="text-xs text-slate-600" data-i18n="embeddedConfigDesc">Your Firebase project is pre-configured in this file. Anyone who opens this app connects to the same database using their own Google account and a Warehouse Access Key.</p>
+          <button type="button" onclick="downloadTesterHtml()" class="w-full py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center justify-center gap-2 shadow-sm transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+            <span data-i18n="downloadHtmlTester">Download HTML for Tester / Hosting</span>
+          </button>
+        </div>
+
+        <!-- Firestore Security Rules Helper -->
+        <details class="p-3.5 rounded-2xl border border-slate-200 bg-slate-50 text-xs">
+          <summary class="cursor-pointer font-bold text-slate-800 select-none" data-i18n="firestoreRulesTitle">Firestore Security Rules (Paste in Firebase Console)</summary>
+          <div class="mt-2.5 space-y-2">
+            <p class="text-slate-600">Open <strong>Firebase Console → Firestore Database → Rules</strong> and publish these rules so family members with a valid Access Key can sync warehouses:</p>
+            <pre id="firestoreRulesCode" class="p-2.5 rounded-xl bg-slate-900 text-emerald-300 font-mono text-[11px] overflow-x-auto leading-relaxed">rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /warehouses/{warehouseId} {
+      allow read: if request.auth != null;
+      allow create: if request.auth != null
+        && request.resource.data.ownerUid == request.auth.uid;
+      allow update: if request.auth != null && (
+        request.auth.uid in resource.data.memberUids ||
+        (request.resource.data.accessKey == resource.data.accessKey
+          && request.auth.uid in request.resource.data.memberUids)
+      );
+      allow delete: if request.auth != null
+        && resource.data.ownerUid == request.auth.uid;
+
+      match /{subcollection}/{docId} {
+        allow read, write: if request.auth != null
+          && request.auth.uid in get(/databases/$(database)/documents/warehouses/$(warehouseId)).data.memberUids;
+      }
+    }
+  }
+}</pre>
+            <button type="button" onclick="copyFirestoreRules()" class="px-3 py-1.5 rounded-lg bg-slate-800 text-white font-semibold hover:bg-slate-700">Copy Rules</button>
+          </div>
+        </details>
+      </div>
+    </div>
+  </div>
+
+  <!-- 9. Backup & Restore Modal -->
+  <div id="backupModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 modal-backdrop">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full p-5 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-bold text-slate-900" data-i18n="backupModalTitle">Backup, Restore & Export</h3>
+        <button onclick="closeModal('backupModal')" class="p-1 text-slate-400 hover:text-slate-700">×</button>
+      </div>
+      <div class="space-y-2.5">
+        <button onclick="exportJsonBackup()" class="w-full py-2.5 px-4 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold flex items-center justify-center gap-2">
+          <span data-i18n="exportJsonBtn">Export Full Warehouse Backup (.JSON)</span>
+        </button>
+        <button onclick="exportCsvView()" class="w-full py-2.5 px-4 rounded-xl border border-slate-300 hover:bg-slate-50 text-slate-800 text-sm font-semibold flex items-center justify-center gap-2">
+          <span data-i18n="exportCsvBtn">Export Current View (.CSV)</span>
+        </button>
+        <div class="pt-2 border-t border-slate-200">
+          <label class="block text-xs font-semibold text-slate-700 mb-1.5" data-i18n="restoreJsonLabel">Restore from .JSON Backup</label>
+          <input type="file" accept=".json,application/json" onchange="importJsonBackup(event)" class="block w-full text-xs text-slate-600 file:me-3 file:py-2 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-slate-100 file:text-slate-700 hover:file:bg-slate-200" />
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 10. Photo Lightbox Modal -->
+  <div id="lightboxModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-950/85" onclick="closeModal('lightboxModal')">
+    <div class="max-w-2xl w-full flex flex-col items-center gap-3" onclick="event.stopPropagation()">
+      <img id="lightboxImg" src="" alt="Full item photo" class="max-h-[80vh] rounded-2xl shadow-2xl object-contain bg-slate-900" />
+      <div class="flex items-center gap-4 text-white">
+        <span id="lightboxCaption" class="text-sm font-semibold"></span>
+        <button onclick="closeModal('lightboxModal')" class="px-3 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-xs font-semibold">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification & Undo Bar -->
+  <div id="toastContainer" class="fixed bottom-4 inset-x-4 sm:inset-x-auto sm:end-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- ==================== APPLICATION LOGIC (ES MODULE) ==================== -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js";
+    import {
+      getAuth,
+      GoogleAuthProvider,
+      signInWithPopup,
+      signInWithEmailAndPassword,
+      createUserWithEmailAndPassword,
+      signOut,
+      onAuthStateChanged
+    } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js";
+    import {
+      initializeFirestore,
+      persistentLocalCache,
+      persistentMultipleTabManager,
+      doc,
+      getDoc,
+      setDoc,
+      updateDoc,
+      deleteDoc,
+      collection,
+      onSnapshot,
+      arrayUnion,
+      writeBatch
+    } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js";
+
+    // Embedded Firebase Project Configuration
+    const EMBEDDED_FIREBASE_CONFIG = {
+      apiKey: "AIzaSyCsxg9X2RwiaAcMydV0EcfyDpKWyy9UjBg",
+      authDomain: "stockpulse-d76da.firebaseapp.com",
+      projectId: "stockpulse-d76da",
+      storageBucket: "stockpulse-d76da.firebasestorage.app",
+      messagingSenderId: "270900878295",
+      appId: "1:270900878295:web:d794be4ed6b38a9dfb4992"
+    };
+
+    // ==================== MULTI-LANGUAGE I18N ====================
+    const I18N = {
+      en: {
+        activeWarehouse: "Active Warehouse",
+        manageWarehouse: "Manage & Share Warehouse",
+        shareBtn: "Share",
+        joinWithKey: "Join with Key",
+        newShort: "New",
+        allLowStock: "Low-Stock Alerts",
+        allWarehouseItems: "All Items",
+        inventoryLists: "Inventory Lists",
+        addList: "Add List",
+        cloudAccount: "Cloud & Google Login",
+        backupBtn: "Backup",
+        shareAppHtml: "Share HTML",
+        manageShelving: "Shelving",
+        manageFields: "Fields",
+        copyGroceryList: "Supermarket List",
+        addItem: "Add Item",
+        searchPlaceholder: "Search items, description, shelving, custom fields...",
+        allLocations: "All Shelving",
+        filterAll: "All Stock",
+        filterLow: "Low Stock Only",
+        filterOk: "In Stock Only",
+        sortAlerts: "Sort: Alerts First",
+        sortName: "Sort: Name A–Z",
+        sortLocation: "Sort: Shelving",
+        sortRecent: "Sort: Recently Updated",
+        emptyTitle: "No items found",
+        emptyDesc: "Add your first item to start tracking quantities, shelving locations, and low-stock alerts.",
+        fieldList: "Inventory List",
+        fieldName: "Item Name",
+        fieldDesc: "Description / Notes",
+        fieldQty: "Quantity",
+        fieldUnit: "Unit",
+        fieldMinQty: "Min Alert",
+        fieldLocation: "Location / Shelving",
+        editShelvingList: "Edit shelving list",
+        fieldPhoto: "Photo (Auto-compressed)",
+        choosePhoto: "Take or Upload Photo",
+        cancelBtn: "Cancel",
+        saveBtn: "Save",
+        moveItemTitle: "Move Item to List",
+        moveBtn: "Move",
+        listNameLabel: "List Name",
+        manageShelvingTitle: "Manage Shelving Locations",
+        addBtn: "Add",
+        cascadeShelfHint: "Update existing items when renaming",
+        manageFieldsTitle: "Global Custom Item Fields",
+        fieldsHint: "Fields added here automatically appear on all items across every list in this warehouse.",
+        warehouseShareTitle: "Warehouse Settings & Family Sharing",
+        warehouseNameLabel: "Warehouse Name",
+        accessKeyLabel: "Warehouse Access Key",
+        regenerateKey: "Regenerate Key",
+        copyInviteBtn: "Copy Invite Code",
+        inviteExplain: "Share this Invite Code (Warehouse ID + Key) with family members. They must sign in and enter this key to unlock all lists in this warehouse.",
+        cloudSyncStatus: "Cloud Sync Status",
+        syncNowBtn: "Sync Warehouse to Firebase Now",
+        deleteWarehouseBtn: "Delete Warehouse",
+        closeBtn: "Close",
+        joinWarehouseTitle: "Join Shared Warehouse",
+        joinWarehouseDesc: "Paste the Invite Code (warehouseId::accessKey) shared by your family member. You must be signed in to connect.",
+        inviteCodeLabel: "Invite Code or Warehouse ID::Key",
+        joinBtn: "Unlock & Join",
+        cloudModalTitle: "Cloud Database & Account",
+        notSignedIn: "Not Signed In",
+        continueGoogle: "Continue with Google",
+        emailLoginToggle: "Or sign in / register with Email & Password",
+        signInBtn: "Sign In",
+        registerBtn: "Create Account",
+        signOutBtn: "Sign Out",
+        embeddedConfigDesc: "Your Firebase project is pre-configured in this file. Anyone who opens this app connects to the same database using their own Google account and a Warehouse Access Key.",
+        downloadHtmlTester: "Download HTML for Tester / Hosting",
+        firestoreRulesTitle: "Firestore Security Rules (Paste in Firebase Console)",
+        backupModalTitle: "Backup, Restore & Export",
+        exportJsonBtn: "Export Full Warehouse Backup (.JSON)",
+        exportCsvBtn: "Export Current View (.CSV)",
+        restoreJsonLabel: "Restore from .JSON Backup",
+        lowStockBadge: "LOW STOCK",
+        minLabel: "Min",
+        swipeDeleteLabel: "Delete",
+        undoBtn: "Undo",
+        itemDeletedMsg: "Item deleted",
+        copiedGroceryMsg: "Supermarket list copied to clipboard!",
+        noLowStockMsg: "No low-stock items to copy right now."
+      },
+      he: {
+        activeWarehouse: "מחסן פעיל",
+        manageWarehouse: "ניהול ושיתוף מחסן",
+        shareBtn: "שיתוף",
+        joinWithKey: "הצטרפות עם מפתח",
+        newShort: "חדש",
+        allLowStock: "התראות מלאי נמוך",
+        allWarehouseItems: "כל הפריטים",
+        inventoryLists: "רשימות מלאי",
+        addList: "רשימה חדשה",
+        cloudAccount: "ענן והתחברות Google",
+        backupBtn: "גיבוי",
+        shareAppHtml: "שתף קובץ",
+        manageShelving: "מדפים",
+        manageFields: "שדות",
+        copyGroceryList: "רשימה לסופר",
+        addItem: "הוסף פריט",
+        searchPlaceholder: "חיפוש פריט, תיאור, מיקום מדף...",
+        allLocations: "כל המדפים",
+        filterAll: "כל המלאי",
+        filterLow: "מלאי נמוך בלבד",
+        filterOk: "במלאי תקין",
+        sortAlerts: "מיון: התראות תחילה",
+        sortName: "מיון: שם א-ת",
+        sortLocation: "מיון: מדף",
+        sortRecent: "מיון: עודכן לאחרונה",
+        emptyTitle: "לא נמצאו פריטים",
+        emptyDesc: "הוסף את הפריט הראשון כדי לעקוב אחר כמויות, מיקום במדפים והתראות חוסר.",
+        fieldList: "רשימת מלאי",
+        fieldName: "שם הפריט",
+        fieldDesc: "תיאור / הערות",
+        fieldQty: "כמות",
+        fieldUnit: "יחידה",
+        fieldMinQty: "מינימום להתראה",
+        fieldLocation: "מיקום / מדף",
+        editShelvingList: "ערוך רשימת מדפים",
+        fieldPhoto: "תמונה (דחיסה אוטומטית)",
+        choosePhoto: "צלם או העלה תמונה",
+        cancelBtn: "ביטול",
+        saveBtn: "שמור",
+        moveItemTitle: "העבר פריט לרשימה",
+        moveBtn: "העבר",
+        listNameLabel: "שם הרשימה",
+        manageShelvingTitle: "ניהול מיקומי מדפים",
+        addBtn: "הוסף",
+        cascadeShelfHint: "עדכן פריטים קיימים בעת שינוי שם",
+        manageFieldsTitle: "שדות מותאמים אישית לכל הפריטים",
+        fieldsHint: "שדות שתוסיף כאן יופיעו אוטומטית בכל הפריטים במחסן.",
+        warehouseShareTitle: "הגדרות מחסן ושיתוף משפחתי",
+        warehouseNameLabel: "שם המחסן",
+        accessKeyLabel: "מפתח גישה למחסן",
+        regenerateKey: "צור מפתח חדש",
+        copyInviteBtn: "העתק קוד הזמנה",
+        inviteExplain: "שתף קוד הזמנה זה עם בני משפחה. עליהם להתחבר ולהזין מפתח זה כדי לצפות ולערוך את כל הרשימות במחסן.",
+        cloudSyncStatus: "מצב סנכרון ענן",
+        syncNowBtn: "סנכרן מחסן לענן עכשיו",
+        deleteWarehouseBtn: "מחק מחסן",
+        closeBtn: "סגור",
+        joinWarehouseTitle: "הצטרפות למחסן משותף",
+        joinWarehouseDesc: "הדבק את קוד ההזמנה שקיבלת. יש להתחבר לחשבון תחילה.",
+        inviteCodeLabel: "קוד הזמנה (מזהה::מפתח)",
+        joinBtn: "פתח והצטרף",
+        cloudModalTitle: "מסד נתונים בענן וחשבון",
+        notSignedIn: "לא מחובר",
+        continueGoogle: "המשך עם Google",
+        emailLoginToggle: "או התחבר / הירשם עם אימייל וסיסמה",
+        signInBtn: "התחבר",
+        registerBtn: "צור חשבון",
+        signOutBtn: "התנתק",
+        embeddedConfigDesc: "האפליקציה מחוברת למסד הנתונים שלך. כל משתמש מתחבר עם חשבון ה-Google שלו ומזין מפתח גישה למחסן.",
+        downloadHtmlTester: "הורד קובץ HTML לשיתוף / אחסון",
+        firestoreRulesTitle: "חוקי אבטחה Firestore (להדבקה במסוף Firebase)",
+        backupModalTitle: "גיבוי, שחזור וייצוא",
+        exportJsonBtn: "ייצוא גיבוי מלא (.JSON)",
+        exportCsvBtn: "ייצוא תצוגה נוכחית (.CSV)",
+        restoreJsonLabel: "שחזור מקובץ גיבוי .JSON",
+        lowStockBadge: "מלאי נמוך",
+        minLabel: "מינ'",
+        swipeDeleteLabel: "מחק",
+        undoBtn: "ביטול",
+        itemDeletedMsg: "הפריט נמחק",
+        copiedGroceryMsg: "רשימת הקניות הועתקה ללוח!",
+        noLowStockMsg: "אין כרגע פריטים במלאי נמוך."
+      },
+      es: {
+        activeWarehouse: "Almacén Activo",
+        manageWarehouse: "Gestionar y Compartir",
+        shareBtn: "Compartir",
+        joinWithKey: "Unirse con Clave",
+        newShort: "Nuevo",
+        allLowStock: "Alertas Stock Bajo",
+        allWarehouseItems: "Todos los Artículos",
+        inventoryLists: "Listas de Inventario",
+        addList: "Nueva Lista",
+        cloudAccount: "Nube y Cuenta Google",
+        backupBtn: "Respaldo",
+        shareAppHtml: "HTML",
+        manageShelving: "Estanterías",
+        manageFields: "Campos",
+        copyGroceryList: "Lista Supermercado",
+        addItem: "Añadir Artículo",
+        searchPlaceholder: "Buscar artículos, descripción, estantería...",
+        allLocations: "Todas las Estanterías",
+        filterAll: "Todo el Stock",
+        filterLow: "Solo Stock Bajo",
+        filterOk: "En Stock",
+        sortAlerts: "Orden: Alertas Primero",
+        sortName: "Orden: Nombre A–Z",
+        sortLocation: "Orden: Estantería",
+        sortRecent: "Orden: Recientes",
+        emptyTitle: "No hay artículos",
+        emptyDesc: "Añade tu primer artículo para controlar cantidades, estanterías y alertas.",
+        fieldList: "Lista",
+        fieldName: "Nombre",
+        fieldDesc: "Descripción",
+        fieldQty: "Cantidad",
+        fieldUnit: "Unidad",
+        fieldMinQty: "Mínimo Alerta",
+        fieldLocation: "Ubicación / Estantería",
+        editShelvingList: "Editar estanterías",
+        fieldPhoto: "Foto",
+        choosePhoto: "Subir o Tomar Foto",
+        cancelBtn: "Cancelar",
+        saveBtn: "Guardar",
+        moveItemTitle: "Mover Artículo",
+        moveBtn: "Mover",
+        listNameLabel: "Nombre de la Lista",
+        manageShelvingTitle: "Gestionar Estanterías",
+        addBtn: "Añadir",
+        cascadeShelfHint: "Actualizar artículos al renombrar",
+        manageFieldsTitle: "Campos Personalizados Globales",
+        fieldsHint: "Estos campos aparecen en todos los artículos del almacén.",
+        warehouseShareTitle: "Configuración y Compartir Almacén",
+        warehouseNameLabel: "Nombre del Almacén",
+        accessKeyLabel: "Clave de Acceso",
+        regenerateKey: "Regenerar Clave",
+        copyInviteBtn: "Copiar Código",
+        inviteExplain: "Comparte este código con tu familia para dar acceso a todas las listas de este almacén.",
+        cloudSyncStatus: "Estado de Sincronización",
+        syncNowBtn: "Sincronizar con Firebase Ahora",
+        deleteWarehouseBtn: "Eliminar Almacén",
+        closeBtn: "Cerrar",
+        joinWarehouseTitle: "Unirse a Almacén Compartido",
+        joinWarehouseDesc: "Pega el código de invitación (ID::Clave).",
+        inviteCodeLabel: "Código de Invitación",
+        joinBtn: "Desbloquear y Unirse",
+        cloudModalTitle: "Base de Datos y Cuenta",
+        notSignedIn: "No Conectado",
+        continueGoogle: "Continuar con Google",
+        emailLoginToggle: "O iniciar sesión con Email y Contraseña",
+        signInBtn: "Entrar",
+        registerBtn: "Registrarse",
+        signOutBtn: "Cerrar Sesión",
+        embeddedConfigDesc: "Tu proyecto Firebase está integrado. Cada miembro inicia sesión con su cuenta de Google y la clave del almacén.",
+        downloadHtmlTester: "Descargar HTML para Compartir",
+        firestoreRulesTitle: "Reglas de Seguridad Firestore",
+        backupModalTitle: "Copia de Seguridad y Exportar",
+        exportJsonBtn: "Exportar Respaldo (.JSON)",
+        exportCsvBtn: "Exportar Vista (.CSV)",
+        restoreJsonLabel: "Restaurar desde .JSON",
+        lowStockBadge: "STOCK BAJO",
+        minLabel: "Mín",
+        swipeDeleteLabel: "Eliminar",
+        undoBtn: "Deshacer",
+        itemDeletedMsg: "Artículo eliminado",
+        copiedGroceryMsg: "¡Lista de compras copiada!",
+        noLowStockMsg: "No hay artículos con stock bajo."
+      },
+      fr: {
+        activeWarehouse: "Entrepôt Actif",
+        manageWarehouse: "Gérer et Partager",
+        shareBtn: "Partager",
+        joinWithKey: "Rejoindre (Clé)",
+        newShort: "Nouveau",
+        allLowStock: "Alertes Stock Bas",
+        allWarehouseItems: "Tous les Articles",
+        inventoryLists: "Listes d'Inventaire",
+        addList: "Nouvelle Liste",
+        cloudAccount: "Cloud & Compte Google",
+        backupBtn: "Sauvegarde",
+        shareAppHtml: "HTML",
+        manageShelving: "Étagères",
+        manageFields: "Champs",
+        copyGroceryList: "Liste Courses",
+        addItem: "Ajouter Article",
+        searchPlaceholder: "Rechercher articles, description, étagère...",
+        allLocations: "Toutes les Étagères",
+        filterAll: "Tout le Stock",
+        filterLow: "Stock Bas Uniquement",
+        filterOk: "En Stock",
+        sortAlerts: "Tri : Alertes d'abord",
+        sortName: "Tri : Nom A–Z",
+        sortLocation: "Tri : Étagère",
+        sortRecent: "Tri : Récents",
+        emptyTitle: "Aucun article",
+        emptyDesc: "Ajoutez votre premier article pour suivre les quantités et alertes.",
+        fieldList: "Liste",
+        fieldName: "Nom",
+        fieldDesc: "Description",
+        fieldQty: "Quantité",
+        fieldUnit: "Unité",
+        fieldMinQty: "Seuil Alerte",
+        fieldLocation: "Emplacement / Étagère",
+        editShelvingList: "Modifier les étagères",
+        fieldPhoto: "Photo",
+        choosePhoto: "Prendre ou Choisir Photo",
+        cancelBtn: "Annuler",
+        saveBtn: "Enregistrer",
+        moveItemTitle: "Déplacer l'Article",
+        moveBtn: "Déplacer",
+        listNameLabel: "Nom de la Liste",
+        manageShelvingTitle: "Gérer les Étagères",
+        addBtn: "Ajouter",
+        cascadeShelfHint: "Mettre à jour les articles lors du renommage",
+        manageFieldsTitle: "Champs Personnalisés Globaux",
+        fieldsHint: "Ces champs s'appliquent à tous les articles de l'entrepôt.",
+        warehouseShareTitle: "Paramètres & Partage Famille",
+        warehouseNameLabel: "Nom de l'Entrepôt",
+        accessKeyLabel: "Clé d'Accès",
+        regenerateKey: "Nouvelle Clé",
+        copyInviteBtn: "Copier le Code",
+        inviteExplain: "Partagez ce code avec votre famille pour accéder à toutes les listes de cet entrepôt.",
+        cloudSyncStatus: "Synchronisation Cloud",
+        syncNowBtn: "Synchroniser avec Firebase",
+        deleteWarehouseBtn: "Supprimer l'Entrepôt",
+        closeBtn: "Fermer",
+        joinWarehouseTitle: "Rejoindre un Entrepôt",
+        joinWarehouseDesc: "Collez le code d'invitation (ID::Clé).",
+        inviteCodeLabel: "Code d'Invitation",
+        joinBtn: "Déverrouiller",
+        cloudModalTitle: "Base de Données & Compte",
+        notSignedIn: "Non Connecté",
+        continueGoogle: "Continuer avec Google",
+        emailLoginToggle: "Ou connexion par Email et Mot de passe",
+        signInBtn: "Connexion",
+        registerBtn: "Créer un compte",
+        signOutBtn: "Déconnexion",
+        embeddedConfigDesc: "Projet Firebase pré-configuré. Chaque membre se connecte avec son compte Google et la clé d'entrepôt.",
+        downloadHtmlTester: "Télécharger HTML pour Testeur",
+        firestoreRulesTitle: "Règles de Sécurité Firestore",
+        backupModalTitle: "Sauvegarde & Export",
+        exportJsonBtn: "Exporter Sauvegarde (.JSON)",
+        exportCsvBtn: "Exporter Vue (.CSV)",
+        restoreJsonLabel: "Restaurer depuis .JSON",
+        lowStockBadge: "STOCK BAS",
+        minLabel: "Min",
+        swipeDeleteLabel: "Supprimer",
+        undoBtn: "Annuler",
+        itemDeletedMsg: "Article supprimé",
+        copiedGroceryMsg: "Liste de courses copiée !",
+        noLowStockMsg: "Aucun article en stock bas."
+      },
+      ru: {
+        activeWarehouse: "Активный склад",
+        manageWarehouse: "Настройки и доступ",
+        shareBtn: "Доступ",
+        joinWithKey: "Войти по ключу",
+        newShort: "Новый",
+        allLowStock: "Мало на складе",
+        allWarehouseItems: "Все товары",
+        inventoryLists: "Списки инвентаря",
+        addList: "Новый список",
+        cloudAccount: "Облако и Google Вход",
+        backupBtn: "Бэкап",
+        shareAppHtml: "HTML файл",
+        manageShelving: "Полки",
+        manageFields: "Поля",
+        copyGroceryList: "Список покупок",
+        addItem: "Добавить",
+        searchPlaceholder: "Поиск по названию, описанию, полке...",
+        allLocations: "Все полки",
+        filterAll: "Весь товар",
+        filterLow: "Только мало",
+        filterOk: "В наличии",
+        sortAlerts: "Сорт: Сначала мало",
+        sortName: "Сорт: По имени",
+        sortLocation: "Сорт: По полке",
+        sortRecent: "Сорт: Недавние",
+        emptyTitle: "Товары не найдены",
+        emptyDesc: "Добавьте первый товар для учета остатков и уведомлений.",
+        fieldList: "Список",
+        fieldName: "Название",
+        fieldDesc: "Описание",
+        fieldQty: "Количество",
+        fieldUnit: "Ед. изм.",
+        fieldMinQty: "Мин. остаток",
+        fieldLocation: "Место / Полка",
+        editShelvingList: "Редактировать полки",
+        fieldPhoto: "Фото",
+        choosePhoto: "Выбрать или снять фото",
+        cancelBtn: "Отмена",
+        saveBtn: "Сохранить",
+        moveItemTitle: "Переместить в список",
+        moveBtn: "Переместить",
+        listNameLabel: "Название списка",
+        manageShelvingTitle: "Управление полками",
+        addBtn: "Добавить",
+        cascadeShelfHint: "Обновлять товары при переименовании",
+        manageFieldsTitle: "Общие доп. поля",
+        fieldsHint: "Эти поля появятся у всех товаров на складе.",
+        warehouseShareTitle: "Склад и семейный доступ",
+        warehouseNameLabel: "Название склада",
+        accessKeyLabel: "Ключ доступа",
+        regenerateKey: "Новый ключ",
+        copyInviteBtn: "Копировать код",
+        inviteExplain: "Отправьте этот код семье. После входа по ключу откроются все списки склада.",
+        cloudSyncStatus: "Статус облака",
+        syncNowBtn: "Синхронизировать с Firebase",
+        deleteWarehouseBtn: "Удалить склад",
+        closeBtn: "Закрыть",
+        joinWarehouseTitle: "Подключиться к складу",
+        joinWarehouseDesc: "Вставьте код приглашения (ID::Ключ).",
+        inviteCodeLabel: "Код приглашения",
+        joinBtn: "Подключиться",
+        cloudModalTitle: "База данных и аккаунт",
+        notSignedIn: "Не выполнен вход",
+        continueGoogle: "Войти через Google",
+        emailLoginToggle: "Или войти по Email и паролю",
+        signInBtn: "Войти",
+        registerBtn: "Регистрация",
+        signOutBtn: "Выйти",
+        embeddedConfigDesc: "База Firebase встроена. Каждый участник входит через свой Google аккаунт и ключ склада.",
+        downloadHtmlTester: "Скачать HTML для отправки",
+        firestoreRulesTitle: "Правила безопасности Firestore",
+        backupModalTitle: "Резервная копия и экспорт",
+        exportJsonBtn: "Экспорт бэкапа (.JSON)",
+        exportCsvBtn: "Экспорт таблицы (.CSV)",
+        restoreJsonLabel: "Восстановить из .JSON",
+        lowStockBadge: "МАЛО",
+        minLabel: "Мин",
+        swipeDeleteLabel: "Удалить",
+        undoBtn: "Отмена",
+        itemDeletedMsg: "Товар удален",
+        copiedGroceryMsg: "Список покупок скопирован!",
+        noLowStockMsg: "Нет товаров с низким остатком."
+      }
+    };
+
+    let currentLang = localStorage.getItem('sp_lang') || 'en';
+    function t(key) {
+      return (I18N[currentLang] && I18N[currentLang][key]) || I18N.en[key] || key;
+    }
+
+    function applyTranslations() {
+      const isRtl = currentLang === 'he';
+      document.documentElement.lang = currentLang;
+      document.documentElement.dir = isRtl ? 'rtl' : 'ltr';
+      document.getElementById('langSelect').value = currentLang;
+
+      document.querySelectorAll('[data-i18n]').forEach(el => {
+        const k = el.getAttribute('data-i18n');
+        if (k) el.textContent = t(k);
+      });
+      document.querySelectorAll('[data-i18n-placeholder]').forEach(el => {
+        const k = el.getAttribute('data-i18n-placeholder');
+        if (k) el.placeholder = t(k);
+      });
+      document.querySelectorAll('[data-i18n-title]').forEach(el => {
+        const k = el.getAttribute('data-i18n-title');
+        if (k) el.title = t(k);
+      });
+    }
+
+    window.changeLanguage = function(lang) {
+      currentLang = lang;
+      localStorage.setItem('sp_lang', lang);
+      applyTranslations();
+      renderAll();
+    };
+
+    // ==================== INDEXEDDB LOCAL STORAGE ====================
+    const DB_NAME = 'StockPulseDB_v4';
+    const DB_VERSION = 1;
+    let idb = null;
+
+    function openLocalDB() {
+      return new Promise((resolve, reject) => {
+        const req = indexedDB.open(DB_NAME, DB_VERSION);
+        req.onupgradeneeded = (e) => {
+          const db = e.target.result;
+          if (!db.objectStoreNames.contains('warehouses')) db.createObjectStore('warehouses', { keyPath: 'id' });
+          if (!db.objectStoreNames.contains('lists')) db.createObjectStore('lists', { keyPath: 'id' });
+          if (!db.objectStoreNames.contains('items')) db.createObjectStore('items', { keyPath: 'id' });
+          if (!db.objectStoreNames.contains('locations')) db.createObjectStore('locations', { keyPath: 'id' });
+          if (!db.objectStoreNames.contains('schema')) db.createObjectStore('schema', { keyPath: 'warehouseId' });
+        };
+        req.onsuccess = () => { idb = req.result; resolve(idb); };
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    function dbGetAll(storeName) {
+      return new Promise((resolve, reject) => {
+        const tx = idb.transaction(storeName, 'readonly');
+        const req = tx.objectStore(storeName).getAll();
+        req.onsuccess = () => resolve(req.result || []);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    function dbPut(storeName, obj) {
+      return new Promise((resolve, reject) => {
+        const tx = idb.transaction(storeName, 'readwrite');
+        tx.objectStore(storeName).put(obj);
+        tx.oncomplete = () => resolve(obj);
+        tx.onerror = () => reject(tx.error);
+      });
+    }
+
+    function dbDelete(storeName, key) {
+      return new Promise((resolve, reject) => {
+        const tx = idb.transaction(storeName, 'readwrite');
+        tx.objectStore(storeName).delete(key);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+    }
+
+    // ==================== APP STATE ====================
+    let state = {
+      warehouses: [],
+      lists: [],
+      items: [],
+      locations: [],
+      schemas: {}, // warehouseId -> [{ id, name, type }]
+      activeWarehouseId: localStorage.getItem('sp_active_wh') || null,
+      activeView: 'all', // 'all' | 'alerts' | listId
+      currentUser: null,
+      cloudListeners: []
+    };
+
+    let firebaseApp = null;
+    let auth = null;
+    let firestore = null;
+    let lastDeletedItem = null;
+    let undoTimer = null;
+    let currentItemPhotoBase64 = null;
+    let movingItemId = null;
+
+    function uid(prefix = 'id') {
+      return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+    }
+
+    function generateAccessKey() {
+      const part1 = Math.random().toString(36).substring(2, 6).toUpperCase();
+      const part2 = Math.random().toString(36).substring(2, 6).toUpperCase();
+      return `SP-${part1}-${part2}`;
+    }
+
+    function escapeHtml(str) {
+      if (str === null || str === undefined) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+
+    // ==================== FIREBASE INITIALIZATION ====================
+    function initFirebase() {
+      try {
+        firebaseApp = initializeApp(EMBEDDED_FIREBASE_CONFIG);
+        auth = getAuth(firebaseApp);
+        firestore = initializeFirestore(firebaseApp, {
+          localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() })
+        });
+
+        onAuthStateChanged(auth, async (user) => {
+          state.currentUser = user;
+          updateAuthUI();
+          if (user) {
+            attachWarehouseCloudSync();
+          } else {
+            detachCloudListeners();
+          }
+        });
+      } catch (err) {
+        console.error('Firebase init error:', err);
+        showToast('Firebase init warning: ' + err.message, 'error');
+      }
+    }
+
+    function checkEnvironmentWarnings() {
+      const proto = window.location.protocol;
+      const host = window.location.hostname;
+      const banner = document.getElementById('environmentBanner');
+      const text = document.getElementById('environmentBannerText');
+
+      if (proto === 'file:' || proto === 'content:') {
+        text.innerHTML = '<strong>Opened as local file:</strong> Google Sign-In requires hosting over <code>https://</code> (such as GitHub Pages or Firebase Hosting). You can still use the app offline or sign in with <strong>Email & Password</strong> in the Cloud menu.';
+        banner.classList.remove('hidden');
+      } else if (host.includes('googleusercontent.com') || host.includes('webcontainer')) {
+        text.innerHTML = '<strong>Sandbox preview detected:</strong> Google Sign-In blocks temporary preview domains. Download the HTML and host it on GitHub Pages or Firebase Hosting for Google Login, or test right now with <strong>Email & Password</strong>.';
+        banner.classList.remove('hidden');
+      }
+    }
+
+    function updateAuthUI() {
+      const user = state.currentUser;
+      const dot = document.getElementById('cloudDot');
+      const statusLabel = document.getElementById('cloudStatusLabel');
+      const userTitle = document.getElementById('sidebarUserTitle');
+      const userSub = document.getElementById('sidebarUserSub');
+      const avatarBox = document.getElementById('userAvatarBox');
+
+      const pill = document.getElementById('authStatusPill');
+      const signedOutPanel = document.getElementById('signedOutPanel');
+      const signedInPanel = document.getElementById('signedInPanel');
+
+      if (user) {
+        dot.className = 'w-2 h-2 rounded-full bg-emerald-400 inline-block';
+        statusLabel.textContent = 'Connected to Cloud';
+        userTitle.textContent = user.displayName || user.email || 'Signed In';
+        userSub.textContent = user.email || user.uid;
+        if (user.photoURL) {
+          avatarBox.innerHTML = `<img src="${escapeHtml(user.photoURL)}" class="w-7 h-7 rounded-full object-cover" />`;
+        } else {
+          avatarBox.textContent = (user.email || 'U')[0].toUpperCase();
+        }
+
+        pill.textContent = 'Signed In';
+        pill.className = 'px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800';
+        signedOutPanel.classList.add('hidden');
+        signedInPanel.classList.remove('hidden');
+        document.getElementById('signedInName').textContent = user.displayName || 'Family Member';
+        document.getElementById('signedInEmail').textContent = user.email || user.uid;
+      } else {
+        dot.className = 'w-2 h-2 rounded-full bg-amber-400 inline-block';
+        statusLabel.textContent = 'Local Offline Mode';
+        userTitle.textContent = t('cloudAccount');
+        userSub.textContent = EMBEDDED_FIREBASE_CONFIG.projectId;
+        avatarBox.innerHTML = `<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 15a4 4 0 004 4h9a5 5 0 10-.1-9.999 5.002 5.002 0 10-9.78 2.096A4.001 4.001 0 003 15z"/></svg>`;
+
+        pill.textContent = t('notSignedIn');
+        pill.className = 'px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-200 text-slate-700';
+        signedOutPanel.classList.remove('hidden');
+        signedInPanel.classList.add('hidden');
+      }
+      updateWarehouseBadgeUI();
+    }
+
+    window.signInWithGoogle = async function() {
+      if (!auth) return;
+      try {
+        const provider = new GoogleAuthProvider();
+        await signInWithPopup(auth, provider);
+        showToast('Signed in with Google!', 'success');
+      } catch (err) {
+        console.error(err);
+        if (err.code === 'auth/unauthorized-domain') {
+          showToast(`Domain "${window.location.hostname || 'file://'}" is not authorized in Firebase. Host on GitHub Pages/Firebase Hosting or use Email & Password sign-in.`, 'error');
+        } else {
+          showToast(err.message, 'error');
+        }
+      }
+    };
+
+    window.emailSignIn = async function(isRegister) {
+      const email = document.getElementById('authEmail').value.trim();
+      const pass = document.getElementById('authPass').value;
+      if (!email || pass.length < 6) {
+        showToast('Enter a valid email and at least 6-character password.', 'error');
+        return;
+      }
+      try {
+        if (isRegister) {
+          await createUserWithEmailAndPassword(auth, email, pass);
+          showToast('Account created & signed in!', 'success');
+        } else {
+          await signInWithEmailAndPassword(auth, email, pass);
+          showToast('Signed in!', 'success');
+        }
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    };
+
+    window.signOutFirebase = async function() {
+      if (!auth) return;
+      await signOut(auth);
+      showToast('Signed out', 'info');
+    };
+
+    // ==================== CLOUD SYNC ENGINE ====================
+    function detachCloudListeners() {
+      state.cloudListeners.forEach(unsub => { try { unsub(); } catch (_) {} });
+      state.cloudListeners = [];
+    }
+
+    function attachWarehouseCloudSync() {
+      detachCloudListeners();
+      const wh = getActiveWarehouse();
+      if (!state.currentUser || !firestore || !wh || !wh.cloudSynced) {
+        updateWarehouseBadgeUI();
+        return;
+      }
+
+      const whId = wh.id;
+
+      // Listen to warehouse doc
+      const unsubWh = onSnapshot(doc(firestore, 'warehouses', whId), async (snap) => {
+        if (snap.exists()) {
+          const data = snap.data();
+          data.cloudSynced = true;
+          const idx = state.warehouses.findIndex(w => w.id === whId);
+          if (idx >= 0) state.warehouses[idx] = { ...state.warehouses[idx], ...data };
+          await dbPut('warehouses', state.warehouses[idx]);
+          renderWarehouseSelector();
+          updateWarehouseBadgeUI();
+        }
+      }, (err) => console.warn('Warehouse snapshot error:', err));
+
+      // Listen to lists
+      const unsubLists = onSnapshot(collection(firestore, 'warehouses', whId, 'lists'), async (snap) => {
+        const cloudLists = [];
+        for (const d of snap.docs) {
+          const item = d.data();
+          cloudLists.push(item);
+          await dbPut('lists', item);
+        }
+        state.lists = [
+          ...state.lists.filter(l => l.warehouseId !== whId),
+          ...cloudLists
+        ];
+        ensureValidActiveView();
+        renderAll();
+      });
+
+      // Listen to items
+      const unsubItems = onSnapshot(collection(firestore, 'warehouses', whId, 'items'), async (snap) => {
+        const cloudItems = [];
+        for (const d of snap.docs) {
+          const item = d.data();
+          cloudItems.push(item);
+          await dbPut('items', item);
+        }
+        state.items = [
+          ...state.items.filter(i => i.warehouseId !== whId),
+          ...cloudItems
+        ];
+        renderAll();
+      });
+
+      // Listen to locations
+      const unsubLocs = onSnapshot(collection(firestore, 'warehouses', whId, 'locations'), async (snap) => {
+        const cloudLocs = [];
+        for (const d of snap.docs) {
+          const loc = d.data();
+          cloudLocs.push(loc);
+          await dbPut('locations', loc);
+        }
+        state.locations = [
+          ...state.locations.filter(l => l.warehouseId !== whId),
+          ...cloudLocs
+        ];
+        renderAll();
+      });
+
+      // Listen to schema
+      const unsubSchema = onSnapshot(doc(firestore, 'warehouses', whId, 'meta', 'schema'), async (snap) => {
+        if (snap.exists()) {
+          const fields = snap.data().fields || [];
+          state.schemas[whId] = fields;
+          await dbPut('schema', { warehouseId: whId, fields });
+          renderAll();
+        }
+      });
+
+      state.cloudListeners.push(unsubWh, unsubLists, unsubItems, unsubLocs, unsubSchema);
+      updateWarehouseBadgeUI();
+    }
+
+    window.pushWarehouseToCloud = async function() {
+      if (!state.currentUser) {
+        openCloudModal();
+        showToast('Please sign in first to sync with Firebase.', 'info');
+        return;
+      }
+      const wh = getActiveWarehouse();
+      if (!wh) return;
+
+      try {
+        const user = state.currentUser;
+        const memberUids = Array.from(new Set([...(wh.memberUids || []), user.uid]));
+        const memberEmails = Array.from(new Set([...(wh.memberEmails || []), user.email].filter(Boolean)));
+        wh.ownerUid = wh.ownerUid || user.uid;
+        wh.memberUids = memberUids;
+        wh.memberEmails = memberEmails;
+        wh.cloudSynced = true;
+        wh.updatedAt = Date.now();
+
+        await dbPut('warehouses', wh);
+        await setDoc(doc(firestore, 'warehouses', wh.id), {
+          id: wh.id,
+          name: wh.name,
+          accessKey: wh.accessKey,
+          ownerUid: wh.ownerUid,
+          memberUids: wh.memberUids,
+          memberEmails: wh.memberEmails,
+          updatedAt: wh.updatedAt
+        }, { merge: true });
+
+        const batch = writeBatch(firestore);
+        const whLists = state.lists.filter(l => l.warehouseId === wh.id);
+        const whItems = state.items.filter(i => i.warehouseId === wh.id);
+        const whLocs = state.locations.filter(l => l.warehouseId === wh.id);
+        const whFields = state.schemas[wh.id] || [];
+
+        whLists.forEach(l => batch.set(doc(firestore, 'warehouses', wh.id, 'lists', l.id), l));
+        whItems.forEach(i => batch.set(doc(firestore, 'warehouses', wh.id, 'items', i.id), i));
+        whLocs.forEach(loc => batch.set(doc(firestore, 'warehouses', wh.id, 'locations', loc.id), loc));
+        batch.set(doc(firestore, 'warehouses', wh.id, 'meta', 'schema'), { fields: whFields });
+
+        await batch.commit();
+        attachWarehouseCloudSync();
+        showToast('Warehouse synced to Firebase!', 'success');
+      } catch (err) {
+        console.error(err);
+        showToast('Sync error: ' + err.message, 'error');
+      }
+    };
+
+    async function syncDocToCloud(subcol, docId, data) {
+      const wh = getActiveWarehouse();
+      if (!state.currentUser || !firestore || !wh || !wh.cloudSynced) return;
+      try {
+        await setDoc(doc(firestore, 'warehouses', wh.id, subcol, docId), data, { merge: true });
+      } catch (err) {
+        console.warn('Background cloud write failed:', err);
+      }
+    }
+
+    async function deleteDocFromCloud(subcol, docId) {
+      const wh = getActiveWarehouse();
+      if (!state.currentUser || !firestore || !wh || !wh.cloudSynced) return;
+      try {
+        await deleteDoc(doc(firestore, 'warehouses', wh.id, subcol, docId));
+      } catch (err) {
+        console.warn('Background cloud delete failed:', err);
+      }
+    }
+
+    window.submitJoinWarehouse = async function() {
+      if (!state.currentUser) {
+        closeModal('joinWarehouseModal');
+        openCloudModal();
+        showToast('Sign in with Google or Email first to join a shared warehouse.', 'info');
+        return;
+      }
+      const raw = document.getElementById('joinInviteInput').value.trim();
+      if (!raw.includes('::')) {
+        showToast('Invalid format. Use warehouseId::accessKey', 'error');
+        return;
+      }
+      const [whId, key] = raw.split('::').map(s => s.trim());
+      if (!whId || !key) {
+        showToast('Both Warehouse ID and Access Key are required.', 'error');
+        return;
+      }
+
+      try {
+        const whRef = doc(firestore, 'warehouses', whId);
+        const snap = await getDoc(whRef);
+        if (!snap.exists()) {
+          showToast('Warehouse not found in database.', 'error');
+          return;
+        }
+        const whData = snap.data();
+        if (whData.accessKey !== key) {
+          showToast('Invalid Access Key! Access denied.', 'error');
+          return;
+        }
+
+        const user = state.currentUser;
+        await updateDoc(whRef, {
+          memberUids: arrayUnion(user.uid),
+          ...(user.email ? { memberEmails: arrayUnion(user.email) } : {})
+        });
+
+        const joinedWh = {
+          ...whData,
+          memberUids: Array.from(new Set([...(whData.memberUids || []), user.uid])),
+          memberEmails: Array.from(new Set([...(whData.memberEmails || []), user.email].filter(Boolean))),
+          cloudSynced: true
+        };
+
+        await dbPut('warehouses', joinedWh);
+        const existingIdx = state.warehouses.findIndex(w => w.id === joinedWh.id);
+        if (existingIdx >= 0) state.warehouses[existingIdx] = joinedWh;
+        else state.warehouses.push(joinedWh);
+
+        document.getElementById('joinInviteInput').value = '';
+        closeModal('joinWarehouseModal');
+        await switchWarehouse(joinedWh.id);
+        showToast(`Unlocked & joined "${joinedWh.name}"!`, 'success');
+      } catch (err) {
+        console.error(err);
+        showToast('Join failed: ' + err.message, 'error');
+      }
+    };
+
+    // ==================== INITIAL DATA SEEDING & WAREHOUSE HELPERS ====================
+    async function loadInitialData() {
+      await openLocalDB();
+      state.warehouses = await dbGetAll('warehouses');
+      state.lists = await dbGetAll('lists');
+      state.items = await dbGetAll('items');
+      state.locations = await dbGetAll('locations');
+      const schemaDocs = await dbGetAll('schema');
+      schemaDocs.forEach(s => { state.schemas[s.warehouseId] = s.fields || []; });
+
+      if (state.warehouses.length === 0) {
+        const whId = uid('wh');
+        const defaultWh = {
+          id: whId,
+          name: 'Home Warehouse',
+          accessKey: generateAccessKey(),
+          cloudSynced: false,
+          memberUids: [],
+          memberEmails: [],
+          updatedAt: Date.now()
+        };
+        const pantryId = uid('lst');
+        const householdId = uid('lst');
+
+        const defaultLists = [
+          { id: pantryId, warehouseId: whId, name: 'Kitchen Pantry', updatedAt: Date.now() },
+          { id: householdId, warehouseId: whId, name: 'Household & Cleaning', updatedAt: Date.now() }
+        ];
+
+        const defaultLocs = [
+          { id: uid('loc'), warehouseId: whId, name: 'Pantry - Top Shelf', order: 0 },
+          { id: uid('loc'), warehouseId: whId, name: 'Kitchen - Fridge', order: 1 },
+          { id: uid('loc'), warehouseId: whId, name: 'Utility Cabinet', order: 2 }
+        ];
+
+        const sampleItems = [
+          {
+            id: uid('itm'),
+            warehouseId: whId,
+            listId: pantryId,
+            name: 'Olive Oil (Extra Virgin)',
+            description: 'Cold pressed 750ml bottle',
+            quantity: 1,
+            unit: 'bottle',
+            minQuantity: 1,
+            location: 'Pantry - Top Shelf',
+            photo: null,
+            customValues: {},
+            updatedAt: Date.now()
+          },
+          {
+            id: uid('itm'),
+            warehouseId: whId,
+            listId: pantryId,
+            name: 'Jasmine Rice',
+            description: 'Long grain white rice',
+            quantity: 2.5,
+            unit: 'kg',
+            minQuantity: 1,
+            location: 'Pantry - Top Shelf',
+            photo: null,
+            customValues: {},
+            updatedAt: Date.now()
+          },
+          {
+            id: uid('itm'),
+            warehouseId: whId,
+            listId: householdId,
+            name: 'Dishwasher Pods',
+            description: 'All-in-one lemon scent',
+            quantity: 4,
+            unit: 'pcs',
+            minQuantity: 6,
+            location: 'Utility Cabinet',
+            photo: null,
+            customValues: {},
+            updatedAt: Date.now()
+          }
+        ];
+
+        await dbPut('warehouses', defaultWh);
+        for (const l of defaultLists) await dbPut('lists', l);
+        for (const loc of defaultLocs) await dbPut('locations', loc);
+        for (const it of sampleItems) await dbPut('items', it);
+
+        state.warehouses = [defaultWh];
+        state.lists = defaultLists;
+        state.locations = defaultLocs;
+        state.items = sampleItems;
+        state.activeWarehouseId = whId;
+        localStorage.setItem('sp_active_wh', whId);
+      }
+
+      if (!state.activeWarehouseId || !state.warehouses.some(w => w.id === state.activeWarehouseId)) {
+        state.activeWarehouseId = state.warehouses[0].id;
+        localStorage.setItem('sp_active_wh', state.activeWarehouseId);
+      }
+
+      ensureValidActiveView();
+    }
+
+    function getActiveWarehouse() {
+      return state.warehouses.find(w => w.id === state.activeWarehouseId) || state.warehouses[0];
+    }
+
+    function ensureValidActiveView() {
+      const whLists = state.lists.filter(l => l.warehouseId === state.activeWarehouseId);
+      if (state.activeView !== 'all' && state.activeView !== 'alerts') {
+        if (!whLists.some(l => l.id === state.activeView)) {
+          state.activeView = whLists.length ? whLists[0].id : 'all';
+        }
+      }
+    }
+
+    window.switchWarehouse = async function(whId) {
+      state.activeWarehouseId = whId;
+      localStorage.setItem('sp_active_wh', whId);
+      ensureValidActiveView();
+      attachWarehouseCloudSync();
+      renderAll();
+    };
+
+    window.createNewWarehousePrompt = async function() {
+      const name = prompt('New Warehouse Name (e.g., Vacation Cabin, Office):');
+      if (!name || !name.trim()) return;
+      const whId = uid('wh');
+      const newWh = {
+        id: whId,
+        name: name.trim(),
+        accessKey: generateAccessKey(),
+        cloudSynced: false,
+        memberUids: [],
+        memberEmails: [],
+        updatedAt: Date.now()
+      };
+      const firstList = { id: uid('lst'), warehouseId: whId, name: 'General Inventory', updatedAt: Date.now() };
+      await dbPut('warehouses', newWh);
+      await dbPut('lists', firstList);
+      state.warehouses.push(newWh);
+      state.lists.push(firstList);
+      await switchWarehouse(whId);
+      showToast(`Created warehouse "${newWh.name}"`, 'success');
+    };
+
+    function updateWarehouseBadgeUI() {
+      const wh = getActiveWarehouse();
+      if (!wh) return;
+      const badge = document.getElementById('warehouseSyncBadge');
+      const modalBadge = document.getElementById('whModalCloudBadge');
+      const membersText = document.getElementById('whModalMembersText');
+
+      if (wh.cloudSynced) {
+        badge.textContent = 'Cloud Shared';
+        badge.className = 'text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-semibold';
+        if (modalBadge) {
+          modalBadge.textContent = 'Synced & Shared';
+          modalBadge.className = 'text-xs font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800';
+        }
+      } else {
+        badge.textContent = 'Local Only';
+        badge.className = 'text-[10px] px-1.5 py-0.5 rounded bg-slate-700 text-slate-300 font-medium';
+        if (modalBadge) {
+          modalBadge.textContent = 'Not Synced Yet';
+          modalBadge.className = 'text-xs font-semibold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800';
+        }
+      }
+
+      if (membersText) {
+        const count = (wh.memberUids || []).length;
+        const emails = (wh.memberEmails || []).join(', ');
+        membersText.textContent = count > 0
+          ? `Shared members (${count}): ${emails || 'Authenticated users'}`
+          : 'Sign in and click Sync below to share this warehouse with family members.';
+      }
+    }
+
+    // ==================== RENDERING ====================
+    function renderAll() {
+      renderWarehouseSelector();
+      renderSidebarLists();
+      renderLocationFilterDropdown();
+      renderHeaderInfo();
+      renderItems();
+    }
+
+    function renderWarehouseSelector() {
+      const sel = document.getElementById('warehouseSelect');
+      sel.innerHTML = state.warehouses.map(w =>
+        `<option value="${escapeHtml(w.id)}" ${w.id === state.activeWarehouseId ? 'selected' : ''}>${escapeHtml(w.name)}</option>`
+      ).join('');
+      updateWarehouseBadgeUI();
+    }
+
+    function renderSidebarLists() {
+      const whId = state.activeWarehouseId;
+      const whLists = state.lists.filter(l => l.warehouseId === whId);
+      const whItems = state.items.filter(i => i.warehouseId === whId);
+      const lowItems = whItems.filter(i => Number(i.quantity) <= Number(i.minQuantity));
+
+      document.getElementById('globalAlertCount').textContent = lowItems.length;
+      document.getElementById('globalItemCount').textContent = whItems.length;
+
+      // Active highlight on smart buttons
+      const alertBtn = document.getElementById('navAllAlerts');
+      const allBtn = document.getElementById('navAllItems');
+      alertBtn.className = `w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition ${state.activeView === 'alerts' ? 'bg-brand-600 text-white shadow-sm' : 'text-slate-300 hover:bg-slate-800 hover:text-white'}`;
+      allBtn.className = `w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition ${state.activeView === 'all' ? 'bg-brand-600 text-white shadow-sm' : 'text-slate-300 hover:bg-slate-800 hover:text-white'}`;
+
+      const container = document.getElementById('listsContainer');
+      container.innerHTML = whLists.map(lst => {
+        const listItems = whItems.filter(i => i.listId === lst.id);
+        const listAlerts = listItems.filter(i => Number(i.quantity) <= Number(i.minQuantity)).length;
+        const isActive = state.activeView === lst.id;
+
+        return `
+          <div class="group flex items-center justify-between rounded-xl px-3 py-2 text-sm font-medium cursor-pointer transition ${isActive ? 'bg-brand-600 text-white' : 'text-slate-300 hover:bg-slate-800 hover:text-white'}" onclick="selectView('${escapeHtml(lst.id)}')">
+            <span class="truncate flex-1">${escapeHtml(lst.name)}</span>
+            <div class="flex items-center gap-1.5 ms-2">
+              ${listAlerts > 0 ? `<span class="px-1.5 py-0.2 text-[10px] font-bold rounded-full ${isActive ? 'bg-white text-rose-600' : 'bg-rose-500 text-white'}">${listAlerts}</span>` : ''}
+              <span class="text-xs ${isActive ? 'text-indigo-200' : 'text-slate-400'}">${listItems.length}</span>
+              <button onclick="event.stopPropagation(); openListModal('${escapeHtml(lst.id)}')" class="opacity-60 hover:opacity-100 p-1 rounded hover:bg-black/20" title="Rename">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg>
+              </button>
+              ${whLists.length > 1 ? `
+              <button onclick="event.stopPropagation(); deleteList('${escapeHtml(lst.id)}')" class="opacity-60 hover:opacity-100 p-1 rounded hover:bg-rose-500/30 text-rose-300" title="Delete">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+              </button>` : ''}
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderHeaderInfo() {
+      const wh = getActiveWarehouse();
+      const titleEl = document.getElementById('viewTitle');
+      const subEl = document.getElementById('viewSubtitle');
+      subEl.textContent = wh ? wh.name : '';
+
+      if (state.activeView === 'alerts') {
+        titleEl.textContent = t('allLowStock');
+      } else if (state.activeView === 'all') {
+        titleEl.textContent = t('allWarehouseItems');
+      } else {
+        const lst = state.lists.find(l => l.id === state.activeView);
+        titleEl.textContent = lst ? lst.name : '';
+      }
+    }
+
+    function renderLocationFilterDropdown() {
+      const whId = state.activeWarehouseId;
+      const sel = document.getElementById('locationFilter');
+      const prev = sel.value;
+      const whLocs = state.locations
+        .filter(l => l.warehouseId === whId)
+        .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+
+      sel.innerHTML = `<option value="">${escapeHtml(t('allLocations'))}</option>` +
+        whLocs.map(l => `<option value="${escapeHtml(l.name)}">${escapeHtml(l.name)}</option>`).join('');
+      if ([...sel.options].some(o => o.value === prev)) sel.value = prev;
+    }
+
+    function getUnitStep(unit) {
+      if (unit === 'kg' || unit === 'L' || unit === 'lb') return 0.5;
+      if (unit === 'g' || unit === 'ml' || unit === 'oz') return 50;
+      return 1;
+    }
+
+    window.renderItems = function() {
+      const whId = state.activeWarehouseId;
+      const query = document.getElementById('searchInput').value.trim().toLowerCase();
+      const locFilter = document.getElementById('locationFilter').value;
+      const statusFilter = document.getElementById('statusFilter').value;
+      const sortMode = document.getElementById('sortSelect').value;
+
+      let items = state.items.filter(i => i.warehouseId === whId);
+
+      if (state.activeView === 'alerts') {
+        items = items.filter(i => Number(i.quantity) <= Number(i.minQuantity));
+      } else if (state.activeView !== 'all') {
+        items = items.filter(i => i.listId === state.activeView);
+      }
+
+      if (locFilter) {
+        items = items.filter(i => (i.location || '') === locFilter);
+      }
+
+      if (statusFilter === 'low') {
+        items = items.filter(i => Number(i.quantity) <= Number(i.minQuantity));
+      } else if (statusFilter === 'ok') {
+        items = items.filter(i => Number(i.quantity) > Number(i.minQuantity));
+      }
+
+      if (query) {
+        items = items.filter(i => {
+          const customStr = Object.values(i.customValues || {}).join(' ').toLowerCase();
+          return (i.name || '').toLowerCase().includes(query) ||
+                 (i.description || '').toLowerCase().includes(query) ||
+                 (i.location || '').toLowerCase().includes(query) ||
+                 customStr.includes(query);
+        });
+      }
+
+      items.sort((a, b) => {
+        if (sortMode === 'alertFirst') {
+          const aLow = Number(a.quantity) <= Number(a.minQuantity) ? 0 : 1;
+          const bLow = Number(b.quantity) <= Number(b.minQuantity) ? 0 : 1;
+          if (aLow !== bLow) return aLow - bLow;
+          return (a.name || '').localeCompare(b.name || '');
+        }
+        if (sortMode === 'nameAsc') return (a.name || '').localeCompare(b.name || '');
+        if (sortMode === 'locationAsc') return (a.location || 'zzz').localeCompare(b.location || 'zzz');
+        return (b.updatedAt || 0) - (a.updatedAt || 0);
+      });
+
+      document.getElementById('viewBadge').textContent = items.length;
+      const grid = document.getElementById('itemsGrid');
+      const empty = document.getElementById('emptyState');
+
+      if (items.length === 0) {
+        grid.innerHTML = '';
+        empty.classList.remove('hidden');
+        empty.classList.add('flex');
+        return;
+      }
+
+      empty.classList.add('hidden');
+      empty.classList.remove('flex');
+
+      const customSchema = state.schemas[whId] || [];
+
+      grid.innerHTML = items.map(item => {
+        const isLow = Number(item.quantity) <= Number(item.minQuantity);
+        const listObj = state.lists.find(l => l.id === item.listId);
+        const step = getUnitStep(item.unit || 'pcs');
+
+        const customChips = customSchema
+          .filter(f => item.customValues && item.customValues[f.id] !== undefined && item.customValues[f.id] !== '')
+          .map(f => `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[11px]"><strong>${escapeHtml(f.name)}:</strong> ${escapeHtml(item.customValues[f.id])}</span>`)
+          .join('');
+
+        return `
+          <div class="swipe-wrapper shadow-sm border ${isLow ? 'border-rose-300 bg-rose-50/30' : 'border-slate-200 bg-white'}">
+            <div class="swipe-bg">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+              <span>${escapeHtml(t('swipeDeleteLabel'))}</span>
+            </div>
+
+            <div class="swipe-card p-3.5 ${isLow ? 'bg-rose-50/40' : 'bg-white'} flex flex-col justify-between gap-3 h-full" data-item-id="${escapeHtml(item.id)}">
+              <!-- Top Row: Photo + Info -->
+              <div class="flex items-start gap-3">
+                ${item.photo ? `
+                  <img src="${item.photo}" alt="${escapeHtml(item.name)}" onclick="openLightbox('${escapeHtml(item.id)}')" class="w-16 h-16 rounded-xl object-cover border border-slate-200 shrink-0 cursor-zoom-in" />
+                ` : `
+                  <div class="w-12 h-12 rounded-xl bg-slate-100 text-slate-400 flex items-center justify-center shrink-0">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/></svg>
+                  </div>
+                `}
+
+                <div class="min-w-0 flex-1">
+                  <div class="flex items-start justify-between gap-2">
+                    <h4 class="font-bold text-slate-900 text-sm sm:text-base leading-snug break-words">${escapeHtml(item.name)}</h4>
+                    ${isLow ? `<span class="alert-pulse shrink-0 px-2 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-bold tracking-wide">${escapeHtml(t('lowStockBadge'))}</span>` : ''}
+                  </div>
+
+                  ${item.description ? `<p class="text-xs text-slate-500 mt-0.5 line-clamp-2">${escapeHtml(item.description)}</p>` : ''}
+
+                  <div class="flex flex-wrap items-center gap-1.5 mt-2">
+                    ${(state.activeView === 'all' || state.activeView === 'alerts') && listObj ? `
+                      <span class="inline-flex items-center px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 text-[11px] font-semibold">${escapeHtml(listObj.name)}</span>
+                    ` : ''}
+                    ${item.location ? `
+                      <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-[11px] font-medium">
+                        <svg class="w-3 h-3 text-slate-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/></svg>
+                        ${escapeHtml(item.location)}
+                      </span>
+                    ` : ''}
+                    ${customChips}
+                  </div>
+                </div>
+              </div>
+
+              <!-- Bottom Row: Quantity Stepper + Quick Actions -->
+              <div class="pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2">
+                <!-- Stepper -->
+                <div class="flex items-center gap-1.5">
+                  <button onclick="adjustItemQty('${escapeHtml(item.id)}', -${step})" class="w-8 h-8 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 active:scale-95 font-bold text-slate-700 flex items-center justify-center transition">−</button>
+                  <div class="px-2 text-center min-w-[4.5rem]">
+                    <div class="text-sm font-bold ${isLow ? 'text-rose-600' : 'text-slate-900'}">${Number(item.quantity)} <span class="text-xs font-medium text-slate-500">${escapeHtml(item.unit || 'pcs')}</span></div>
+                    <div class="text-[10px] text-slate-400">${escapeHtml(t('minLabel'))}: ${Number(item.minQuantity)}</div>
+                  </div>
+                  <button onclick="adjustItemQty('${escapeHtml(item.id)}', ${step})" class="w-8 h-8 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 active:scale-95 font-bold text-slate-700 flex items-center justify-center transition">+</button>
+                </div>
+
+                <!-- Card Action Buttons -->
+                <div class="flex items-center gap-1">
+                  ${isLow ? `
+                    <button onclick="copySingleItemGrocery('${escapeHtml(item.id)}')" title="Copy to supermarket list" class="p-1.5 rounded-lg text-amber-600 hover:bg-amber-50 transition">
+                      <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17"/></svg>
+                    </button>
+                  ` : ''}
+                  <button onclick="openMoveModal('${escapeHtml(item.id)}')" title="Move to another list" class="p-1.5 rounded-lg text-slate-500 hover:text-brand-600 hover:bg-slate-100 transition">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z"/></svg>
+                  </button>
+                  <button onclick="duplicateItem('${escapeHtml(item.id)}')" title="Duplicate item" class="p-1.5 rounded-lg text-slate-500 hover:text-brand-600 hover:bg-slate-100 transition">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+                  </button>
+                  <button onclick="openItemModal('${escapeHtml(item.id)}')" title="Edit item" class="p-1.5 rounded-lg text-slate-500 hover:text-brand-600 hover:bg-slate-100 transition">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
+                  </button>
+                  <button onclick="deleteItemWithUndo('${escapeHtml(item.id)}')" title="Delete item" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      attachSwipeHandlers();
+    };
+
+    // ==================== SWIPE-LEFT TO DELETE ====================
+    function attachSwipeHandlers() {
+      const isRtl = document.documentElement.dir === 'rtl';
+      document.querySelectorAll('.swipe-card').forEach(card => {
+        let startX = 0;
+        let currentX = 0;
+        let dragging = false;
+
+        card.addEventListener('touchstart', (e) => {
+          startX = e.touches[0].clientX;
+          currentX = startX;
+          dragging = true;
+          card.classList.add('swiping');
+        }, { passive: true });
+
+        card.addEventListener('touchmove', (e) => {
+          if (!dragging) return;
+          currentX = e.touches[0].clientX;
+          const delta = currentX - startX;
+          // Swipe left in LTR (delta < 0), swipe right in RTL (delta > 0)
+          if ((!isRtl && delta < 0) || (isRtl && delta > 0)) {
+            const clamped = Math.max(-140, Math.min(140, delta));
+            card.style.transform = `translateX(${clamped}px)`;
+          }
+        }, { passive: true });
+
+        card.addEventListener('touchend', () => {
+          if (!dragging) return;
+          dragging = false;
+          card.classList.remove('swiping');
+          const delta = currentX - startX;
+          const triggered = (!isRtl && delta < -95) || (isRtl && delta > 95);
+          if (triggered) {
+            const id = card.getAttribute('data-item-id');
+            deleteItemWithUndo(id);
+          } else {
+            card.style.transform = '';
+          }
+        });
+      });
+    }
+
+    // ==================== ITEM CRUD & ACTIONS ====================
+    window.adjustItemQty = async function(itemId, delta) {
+      const item = state.items.find(i => i.id === itemId);
+      if (!item) return;
+      const next = Math.max(0, Math.round((Number(item.quantity) + delta) * 1000) / 1000);
+      item.quantity = next;
+      item.updatedAt = Date.now();
+      await dbPut('items', item);
+      await syncDocToCloud('items', item.id, item);
+      renderSidebarLists();
+      renderItems();
+    };
+
+    window.openItemModal = function(itemId = null) {
+      const whId = state.activeWarehouseId;
+      const whLists = state.lists.filter(l => l.warehouseId === whId);
+      const listSelect = document.getElementById('itemListId');
+      listSelect.innerHTML = whLists.map(l => `<option value="${escapeHtml(l.id)}">${escapeHtml(l.name)}</option>`).join('');
+
+      // Populate shelving datalist & quick chips
+      const whLocs = state.locations.filter(l => l.warehouseId === whId).sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+      document.getElementById('shelvingDatalist').innerHTML = whLocs.map(l => `<option value="${escapeHtml(l.name)}"></option>`).join('');
+      document.getElementById('shelvingQuickChips').innerHTML = whLocs.slice(0, 6).map(l =>
+        `<button type="button" onclick="document.getElementById('itemLocation').value='${escapeHtml(l.name)}'" class="px-2 py-0.5 rounded-md bg-slate-100 hover:bg-brand-50 hover:text-brand-700 text-[11px] font-medium text-slate-600 transition">${escapeHtml(l.name)}</button>`
+      ).join('');
+
+      const existing = itemId ? state.items.find(i => i.id === itemId) : null;
+      document.getElementById('itemModalTitle').textContent = existing ? 'Edit Item' : t('addItem');
+      document.getElementById('itemId').value = existing ? existing.id : '';
+      document.getElementById('itemListId').value = existing
+        ? existing.listId
+        : (state.activeView !== 'all' && state.activeView !== 'alerts' ? state.activeView : (whLists[0]?.id || ''));
+      document.getElementById('itemName').value = existing ? existing.name : '';
+      document.getElementById('itemDesc').value = existing ? (existing.description || '') : '';
+      document.getElementById('itemQty').value = existing ? existing.quantity : 1;
+      document.getElementById('itemUnit').value = existing ? (existing.unit || 'pcs') : 'pcs';
+      document.getElementById('itemMinQty').value = existing ? existing.minQuantity : 1;
+      document.getElementById('itemLocation').value = existing ? (existing.location || '') : '';
+
+      currentItemPhotoBase64 = existing ? (existing.photo || null) : null;
+      const previewBox = document.getElementById('itemPhotoPreviewBox');
+      if (currentItemPhotoBase64) {
+        document.getElementById('itemPhotoPreview').src = currentItemPhotoBase64;
+        previewBox.classList.remove('hidden');
+      } else {
+        previewBox.classList.add('hidden');
+      }
+      document.getElementById('itemPhotoInput').value = '';
+
+      // Render custom fields
+      const schema = state.schemas[whId] || [];
+      const customContainer = document.getElementById('itemCustomFieldsContainer');
+      customContainer.innerHTML = schema.map(f => {
+        const val = existing && existing.customValues ? (existing.customValues[f.id] ?? '') : '';
+        return `
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">${escapeHtml(f.name)}</label>
+            <input type="${escapeHtml(f.type || 'text')}" data-custom-field-id="${escapeHtml(f.id)}" value="${escapeHtml(val)}" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:border-brand-500" />
+          </div>
+        `;
+      }).join('');
+
+      openModal('itemModal');
+    };
+
+    window.handlePhotoUpload = function(e) {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const img = new Image();
+        img.onload = () => {
+          const maxDim = 640;
+          let w = img.width;
+          let h = img.height;
+          if (w > maxDim || h > maxDim) {
+            if (w > h) { h = Math.round(h * maxDim / w); w = maxDim; }
+            else { w = Math.round(w * maxDim / h); h = maxDim; }
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, w, h);
+          currentItemPhotoBase64 = canvas.toDataURL('image/webp', 0.72);
+          document.getElementById('itemPhotoPreview').src = currentItemPhotoBase64;
+          document.getElementById('itemPhotoPreviewBox').classList.remove('hidden');
+        };
+        img.src = ev.target.result;
+      };
+      reader.readAsDataURL(file);
+    };
+
+    window.clearItemPhoto = function() {
+      currentItemPhotoBase64 = null;
+      document.getElementById('itemPhotoPreviewBox').classList.add('hidden');
+      document.getElementById('itemPhotoInput').value = '';
+    };
+
+    window.saveItemForm = async function(e) {
+      e.preventDefault();
+      const whId = state.activeWarehouseId;
+      const existingId = document.getElementById('itemId').value;
+      const locName = document.getElementById('itemLocation').value.trim();
+
+      // Auto-add new shelf location if typed
+      if (locName && !state.locations.some(l => l.warehouseId === whId && l.name.toLowerCase() === locName.toLowerCase())) {
+        const newLoc = {
+          id: uid('loc'),
+          warehouseId: whId,
+          name: locName,
+          order: state.locations.filter(l => l.warehouseId === whId).length
+        };
+        state.locations.push(newLoc);
+        await dbPut('locations', newLoc);
+        await syncDocToCloud('locations', newLoc.id, newLoc);
+      }
+
+      const customValues = {};
+      document.querySelectorAll('[data-custom-field-id]').forEach(inp => {
+        const fid = inp.getAttribute('data-custom-field-id');
+        if (inp.value !== '') customValues[fid] = inp.value;
+      });
+
+      const itemObj = {
+        id: existingId || uid('itm'),
+        warehouseId: whId,
+        listId: document.getElementById('itemListId').value,
+        name: document.getElementById('itemName').value.trim(),
+        description: document.getElementById('itemDesc').value.trim(),
+        quantity: Number(document.getElementById('itemQty').value) || 0,
+        unit: document.getElementById('itemUnit').value || 'pcs',
+        minQuantity: Number(document.getElementById('itemMinQty').value) || 0,
+        location: locName,
+        photo: currentItemPhotoBase64,
+        customValues,
+        updatedAt: Date.now()
+      };
+
+      await dbPut('items', itemObj);
+      const idx = state.items.findIndex(i => i.id === itemObj.id);
+      if (idx >= 0) state.items[idx] = itemObj;
+      else state.items.push(itemObj);
+
+      await syncDocToCloud('items', itemObj.id, itemObj);
+      closeModal('itemModal');
+      renderAll();
+      showToast(existingId ? 'Item updated' : 'Item added', 'success');
+    };
+
+    window.duplicateItem = async function(itemId) {
+      const orig = state.items.find(i => i.id === itemId);
+      if (!orig) return;
+      const copy = {
+        ...JSON.parse(JSON.stringify(orig)),
+        id: uid('itm'),
+        name: `${orig.name} (Copy)`,
+        updatedAt: Date.now()
+      };
+      await dbPut('items', copy);
+      state.items.push(copy);
+      await syncDocToCloud('items', copy.id, copy);
+      renderAll();
+      showToast('Item duplicated', 'success');
+    };
+
+    window.openMoveModal = function(itemId) {
+      const item = state.items.find(i => i.id === itemId);
+      if (!item) return;
+      movingItemId = itemId;
+      document.getElementById('moveItemName').textContent = item.name;
+      const whLists = state.lists.filter(l => l.warehouseId === state.activeWarehouseId);
+      document.getElementById('moveTargetListSelect').innerHTML = whLists.map(l =>
+        `<option value="${escapeHtml(l.id)}" ${l.id === item.listId ? 'selected' : ''}>${escapeHtml(l.name)}</option>`
+      ).join('');
+      openModal('moveModal');
+    };
+
+    window.confirmMoveItem = async function() {
+      const item = state.items.find(i => i.id === movingItemId);
+      const targetListId = document.getElementById('moveTargetListSelect').value;
+      if (item && targetListId) {
+        item.listId = targetListId;
+        item.updatedAt = Date.now();
+        await dbPut('items', item);
+        await syncDocToCloud('items', item.id, item);
+        renderAll();
+        showToast('Item moved', 'success');
+      }
+      closeModal('moveModal');
+    };
+
+    window.deleteItemWithUndo = async function(itemId) {
+      const idx = state.items.findIndex(i => i.id === itemId);
+      if (idx < 0) return;
+      lastDeletedItem = state.items[idx];
+      state.items.splice(idx, 1);
+      await dbDelete('items', itemId);
+      await deleteDocFromCloud('items', itemId);
+      renderAll();
+
+      clearTimeout(undoTimer);
+      const container = document.getElementById('toastContainer');
+      const toast = document.createElement('div');
+      toast.className = 'pointer-events-auto bg-slate-900 text-white px-4 py-3 rounded-xl shadow-xl flex items-center justify-between gap-4 text-sm';
+      toast.innerHTML = `
+        <span>${escapeHtml(t('itemDeletedMsg'))}: <strong>${escapeHtml(lastDeletedItem.name)}</strong></span>
+        <button id="undoDeleteBtn" class="px-3 py-1 rounded-lg bg-brand-500 hover:bg-brand-400 text-white font-bold text-xs">${escapeHtml(t('undoBtn'))}</button>
+      `;
+      container.innerHTML = '';
+      container.appendChild(toast);
+
+      toast.querySelector('#undoDeleteBtn').onclick = async () => {
+        if (!lastDeletedItem) return;
+        const restored = lastDeletedItem;
+        lastDeletedItem = null;
+        state.items.push(restored);
+        await dbPut('items', restored);
+        await syncDocToCloud('items', restored.id, restored);
+        toast.remove();
+        renderAll();
+      };
+
+      undoTimer = setTimeout(() => {
+        lastDeletedItem = null;
+        toast.remove();
+      }, 5000);
+    };
+
+    window.openLightbox = function(itemId) {
+      const item = state.items.find(i => i.id === itemId);
+      if (!item || !item.photo) return;
+      document.getElementById('lightboxImg').src = item.photo;
+      document.getElementById('lightboxCaption').textContent = item.name;
+      openModal('lightboxModal');
+    };
+
+    // ==================== LISTS & NAVIGATION ====================
+    window.selectView = function(view) {
+      state.activeView = view;
+      toggleSidebar(false);
+      renderAll();
+    };
+
+    window.openListModal = function(listId = null) {
+      const existing = listId ? state.lists.find(l => l.id === listId) : null;
+      document.getElementById('listModalTitle').textContent = existing ? 'Rename List' : t('addList');
+      document.getElementById('editListId').value = existing ? existing.id : '';
+      document.getElementById('listNameInput').value = existing ? existing.name : '';
+      openModal('listModal');
+    };
+
+    window.saveListForm = async function() {
+      const name = document.getElementById('listNameInput').value.trim();
+      if (!name) return;
+      const editId = document.getElementById('editListId').value;
+
+      if (editId) {
+        const lst = state.lists.find(l => l.id === editId);
+        if (lst) {
+          lst.name = name;
+          lst.updatedAt = Date.now();
+          await dbPut('lists', lst);
+          await syncDocToCloud('lists', lst.id, lst);
+        }
+      } else {
+        const newList = {
+          id: uid('lst'),
+          warehouseId: state.activeWarehouseId,
+          name,
+          updatedAt: Date.now()
+        };
+        state.lists.push(newList);
+        await dbPut('lists', newList);
+        await syncDocToCloud('lists', newList.id, newList);
+        state.activeView = newList.id;
+      }
+
+      closeModal('listModal');
+      renderAll();
+    };
+
+    window.deleteList = async function(listId) {
+      if (!confirm('Delete this list and all items inside it?')) return;
+      const toRemove = state.items.filter(i => i.listId === listId);
+      for (const it of toRemove) {
+        await dbDelete('items', it.id);
+        await deleteDocFromCloud('items', it.id);
+      }
+      state.items = state.items.filter(i => i.listId !== listId);
+      state.lists = state.lists.filter(l => l.id !== listId);
+      await dbDelete('lists', listId);
+      await deleteDocFromCloud('lists', listId);
+      ensureValidActiveView();
+      renderAll();
+    };
+
+    // ==================== SHELVING LOCATIONS MANAGER ====================
+    window.openShelvingModal = function() {
+      renderShelvingManager();
+      openModal('shelvingModal');
+    };
+
+    function renderShelvingManager() {
+      const whId = state.activeWarehouseId;
+      const whLocs = state.locations.filter(l => l.warehouseId === whId).sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+      const container = document.getElementById('shelvingListContainer');
+
+      if (whLocs.length === 0) {
+        container.innerHTML = `<p class="text-xs text-slate-400 text-center py-4">No shelf presets yet. Add one above.</p>`;
+        return;
+      }
+
+      container.innerHTML = whLocs.map((loc, idx) => {
+        const count = state.items.filter(i => i.warehouseId === whId && i.location === loc.name).length;
+        return `
+          <div class="flex items-center gap-2 p-2 rounded-xl border border-slate-200 bg-slate-50">
+            <div class="flex flex-col">
+              <button onclick="moveShelfOrder('${escapeHtml(loc.id)}', -1)" ${idx === 0 ? 'disabled' : ''} class="text-slate-400 hover:text-slate-700 disabled:opacity-30 text-xs leading-none">▲</button>
+              <button onclick="moveShelfOrder('${escapeHtml(loc.id)}', 1)" ${idx === whLocs.length - 1 ? 'disabled' : ''} class="text-slate-400 hover:text-slate-700 disabled:opacity-30 text-xs leading-none mt-0.5">▼</button>
+            </div>
+            <input type="text" value="${escapeHtml(loc.name)}" onchange="renameShelfPreset('${escapeHtml(loc.id)}', this.value)" class="flex-1 bg-white border border-slate-200 rounded-lg px-2.5 py-1 text-sm font-medium" />
+            <span class="px-2 py-0.5 rounded-full bg-slate-200 text-slate-700 text-xs font-semibold">${count}</span>
+            <button onclick="deleteShelfPreset('${escapeHtml(loc.id)}')" class="p-1.5 text-rose-500 hover:bg-rose-50 rounded-lg" title="Delete">×</button>
+          </div>
+        `;
+      }).join('');
+    }
+
+    window.addShelfPreset = async function() {
+      const inp = document.getElementById('newShelfInput');
+      const name = inp.value.trim();
+      const whId = state.activeWarehouseId;
+      if (!name) return;
+      if (state.locations.some(l => l.warehouseId === whId && l.name.toLowerCase() === name.toLowerCase())) {
+        showToast('Shelf already exists.', 'info');
+        return;
+      }
+      const newLoc = {
+        id: uid('loc'),
+        warehouseId: whId,
+        name,
+        order: state.locations.filter(l => l.warehouseId === whId).length
+      };
+      state.locations.push(newLoc);
+      await dbPut('locations', newLoc);
+      await syncDocToCloud('locations', newLoc.id, newLoc);
+      inp.value = '';
+      renderShelvingManager();
+      renderLocationFilterDropdown();
+    };
+
+    window.renameShelfPreset = async function(locId, newName) {
+      const trimmed = newName.trim();
+      const loc = state.locations.find(l => l.id === locId);
+      if (!loc || !trimmed || loc.name === trimmed) return;
+      const oldName = loc.name;
+      loc.name = trimmed;
+      await dbPut('locations', loc);
+      await syncDocToCloud('locations', loc.id, loc);
+
+      if (document.getElementById('cascadeShelfRename').checked) {
+        const affected = state.items.filter(i => i.warehouseId === state.activeWarehouseId && i.location === oldName);
+        for (const it of affected) {
+          it.location = trimmed;
+          it.updatedAt = Date.now();
+          await dbPut('items', it);
+          await syncDocToCloud('items', it.id, it);
+        }
+      }
+      renderShelvingManager();
+      renderAll();
+    };
+
+    window.deleteShelfPreset = async function(locId) {
+      const loc = state.locations.find(l => l.id === locId);
+      if (!loc) return;
+      state.locations = state.locations.filter(l => l.id !== locId);
+      await dbDelete('locations', locId);
+      await deleteDocFromCloud('locations', locId);
+      renderShelvingManager();
+      renderLocationFilterDropdown();
+    };
+
+    window.moveShelfOrder = async function(locId, dir) {
+      const whId = state.activeWarehouseId;
+      const whLocs = state.locations.filter(l => l.warehouseId === whId).sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+      const idx = whLocs.findIndex(l => l.id === locId);
+      const swapIdx = idx + dir;
+      if (idx < 0 || swapIdx < 0 || swapIdx >= whLocs.length) return;
+      [whLocs[idx], whLocs[swapIdx]] = [whLocs[swapIdx], whLocs[idx]];
+      for (let i = 0; i < whLocs.length; i++) {
+        whLocs[i].order = i;
+        await dbPut('locations', whLocs[i]);
+        await syncDocToCloud('locations', whLocs[i].id, whLocs[i]);
+      }
+      renderShelvingManager();
+      renderLocationFilterDropdown();
+    };
+
+    window.sortShelvesAlpha = async function() {
+      const whId = state.activeWarehouseId;
+      const whLocs = state.locations.filter(l => l.warehouseId === whId).sort((a, b) => a.name.localeCompare(b.name));
+      for (let i = 0; i < whLocs.length; i++) {
+        whLocs[i].order = i;
+        await dbPut('locations', whLocs[i]);
+        await syncDocToCloud('locations', whLocs[i].id, whLocs[i]);
+      }
+      renderShelvingManager();
+      renderLocationFilterDropdown();
+    };
+
+    // ==================== GLOBAL CUSTOM FIELDS ====================
+    window.openFieldsModal = function() {
+      renderCustomFieldsManager();
+      openModal('fieldsModal');
+    };
+
+    function renderCustomFieldsManager() {
+      const whId = state.activeWarehouseId;
+      const fields = state.schemas[whId] || [];
+      const container = document.getElementById('customFieldsList');
+      if (fields.length === 0) {
+        container.innerHTML = `<p class="text-xs text-slate-400 text-center py-4">No custom fields defined yet.</p>`;
+        return;
+      }
+      container.innerHTML = fields.map(f => `
+        <div class="flex items-center justify-between p-2.5 rounded-xl border border-slate-200 bg-slate-50">
+          <div>
+            <span class="text-sm font-semibold text-slate-800">${escapeHtml(f.name)}</span>
+            <span class="ms-2 px-2 py-0.5 rounded bg-slate-200 text-slate-600 text-[11px] uppercase">${escapeHtml(f.type)}</span>
+          </div>
+          <button onclick="removeCustomField('${escapeHtml(f.id)}')" class="text-rose-600 hover:bg-rose-50 px-2 py-1 rounded-lg text-xs font-semibold">Remove</button>
+        </div>
+      `).join('');
+    }
+
+    window.addCustomField = async function() {
+      const name = document.getElementById('newFieldName').value.trim();
+      const type = document.getElementById('newFieldType').value;
+      if (!name) return;
+      const whId = state.activeWarehouseId;
+      const fields = state.schemas[whId] || [];
+      fields.push({ id: uid('fld'), name, type });
+      state.schemas[whId] = fields;
+      await dbPut('schema', { warehouseId: whId, fields });
+      await syncDocToCloud('meta', 'schema', { fields });
+      document.getElementById('newFieldName').value = '';
+      renderCustomFieldsManager();
+      renderItems();
+    };
+
+    window.removeCustomField = async function(fieldId) {
+      const whId = state.activeWarehouseId;
+      const fields = (state.schemas[whId] || []).filter(f => f.id !== fieldId);
+      state.schemas[whId] = fields;
+      await dbPut('schema', { warehouseId: whId, fields });
+      await syncDocToCloud('meta', 'schema', { fields });
+      renderCustomFieldsManager();
+      renderItems();
+    };
+
+    // ==================== WAREHOUSE MODAL & SHARING ====================
+    window.openWarehouseModal = function() {
+      const wh = getActiveWarehouse();
+      if (!wh) return;
+      document.getElementById('whNameInput').value = wh.name;
+      document.getElementById('whAccessKeyInput').value = `${wh.id}::${wh.accessKey}`;
+      updateWarehouseBadgeUI();
+      openModal('warehouseModal');
+    };
+
+    window.renameCurrentWarehouse = async function() {
+      const wh = getActiveWarehouse();
+      const name = document.getElementById('whNameInput').value.trim();
+      if (!wh || !name) return;
+      wh.name = name;
+      wh.updatedAt = Date.now();
+      await dbPut('warehouses', wh);
+      if (wh.cloudSynced && state.currentUser && firestore) {
+        await updateDoc(doc(firestore, 'warehouses', wh.id), { name: wh.name, updatedAt: wh.updatedAt });
+      }
+      renderAll();
+      showToast('Warehouse renamed', 'success');
+    };
+
+    window.regenerateWarehouseKey = async function() {
+      const wh = getActiveWarehouse();
+      if (!wh) return;
+      wh.accessKey = generateAccessKey();
+      wh.updatedAt = Date.now();
+      await dbPut('warehouses', wh);
+      document.getElementById('whAccessKeyInput').value = `${wh.id}::${wh.accessKey}`;
+      if (wh.cloudSynced && state.currentUser && firestore) {
+        await updateDoc(doc(firestore, 'warehouses', wh.id), { accessKey: wh.accessKey, updatedAt: wh.updatedAt });
+      }
+      showToast('New access key generated!', 'success');
+    };
+
+    window.copyInviteCode = function() {
+      const val = document.getElementById('whAccessKeyInput').value;
+      navigator.clipboard.writeText(val);
+      showToast('Invite Code copied! Share it with family members.', 'success');
+    };
+
+    window.deleteCurrentWarehouse = async function() {
+      if (state.warehouses.length <= 1) {
+        showToast('You must keep at least one warehouse.', 'error');
+        return;
+      }
+      const wh = getActiveWarehouse();
+      if (!confirm(`Delete warehouse "${wh.name}" from this device?`)) return;
+      state.warehouses = state.warehouses.filter(w => w.id !== wh.id);
+      await dbDelete('warehouses', wh.id);
+      await switchWarehouse(state.warehouses[0].id);
+      closeModal('warehouseModal');
+    };
+
+    window.openJoinWarehouseModal = function() {
+      openModal('joinWarehouseModal');
+    };
+
+    window.openCloudModal = function() {
+      openModal('cloudModal');
+    };
+
+    window.copyFirestoreRules = function() {
+      const rules = document.getElementById('firestoreRulesCode').textContent;
+      navigator.clipboard.writeText(rules);
+      showToast('Firestore rules copied to clipboard!', 'success');
+    };
+
+    // ==================== SUPERMARKET LIST & BACKUP ====================
+    window.copySupermarketList = function() {
+      const wh = getActiveWarehouse();
+      const lowItems = state.items.filter(i => i.warehouseId === wh.id && Number(i.quantity) <= Number(i.minQuantity));
+      if (lowItems.length === 0) {
+        showToast(t('noLowStockMsg'), 'info');
+        return;
+      }
+      const lines = [`🛒 ${wh.name} — Supermarket Restock List:`];
+      lowItems.forEach(item => {
+        const listObj = state.lists.find(l => l.id === item.listId);
+        const listTag = listObj ? ` [${listObj.name}]` : '';
+        lines.push(`• ${item.name} (Have: ${item.quantity} ${item.unit}, Min: ${item.minQuantity} ${item.unit})${listTag}`);
+      });
+      navigator.clipboard.writeText(lines.join('\n'));
+      showToast(t('copiedGroceryMsg'), 'success');
+    };
+
+    window.copySingleItemGrocery = function(itemId) {
+      const item = state.items.find(i => i.id === itemId);
+      if (!item) return;
+      navigator.clipboard.writeText(`• ${item.name} (Have: ${item.quantity} ${item.unit}, Min: ${item.minQuantity} ${item.unit})`);
+      showToast(`Copied "${item.name}" to clipboard`, 'success');
+    };
+
+    window.openBackupModal = function() {
+      openModal('backupModal');
+    };
+
+    window.exportJsonBackup = function() {
+      const whId = state.activeWarehouseId;
+      const payload = {
+        exportedAt: new Date().toISOString(),
+        app: 'StockPulse',
+        warehouse: getActiveWarehouse(),
+        lists: state.lists.filter(l => l.warehouseId === whId),
+        items: state.items.filter(i => i.warehouseId === whId),
+        locations: state.locations.filter(l => l.warehouseId === whId),
+        customFields: state.schemas[whId] || []
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      triggerDownload(blob, `StockPulse-Backup-${new Date().toISOString().slice(0, 10)}.json`);
+    };
+
+    window.exportCsvView = function() {
+      const whId = state.activeWarehouseId;
+      const rows = [['List', 'Name', 'Description', 'Quantity', 'Unit', 'MinQuantity', 'LowStock', 'Location']];
+      state.items.filter(i => i.warehouseId === whId).forEach(i => {
+        const lst = state.lists.find(l => l.id === i.listId);
+        rows.push([
+          lst ? lst.name : '',
+          i.name,
+          i.description || '',
+          i.quantity,
+          i.unit || 'pcs',
+          i.minQuantity,
+          Number(i.quantity) <= Number(i.minQuantity) ? 'YES' : 'NO',
+          i.location || ''
+        ]);
+      });
+      const csv = rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
+      const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
+      triggerDownload(blob, `StockPulse-Inventory-${new Date().toISOString().slice(0, 10)}.csv`);
+    };
+
+    window.importJsonBackup = function(e) {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = async (ev) => {
+        try {
+          const data = JSON.parse(ev.target.result);
+          if (!data.warehouse || !Array.isArray(data.items)) {
+            showToast('Invalid StockPulse backup file.', 'error');
+            return;
+          }
+          const wh = { ...data.warehouse, cloudSynced: false };
+          await dbPut('warehouses', wh);
+          for (const l of (data.lists || [])) await dbPut('lists', l);
+          for (const it of (data.items || [])) await dbPut('items', it);
+          for (const loc of (data.locations || [])) await dbPut('locations', loc);
+          if (data.customFields) {
+            await dbPut('schema', { warehouseId: wh.id, fields: data.customFields });
+          }
+          await loadInitialData();
+          await switchWarehouse(wh.id);
+          closeModal('backupModal');
+          showToast('Backup restored!', 'success');
+        } catch (err) {
+          showToast('Restore failed: ' + err.message, 'error');
+        }
+      };
+      reader.readAsText(file);
+    };
+
+    window.downloadTesterHtml = function() {
+      const fullHtml = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+      const blob = new Blob([fullHtml], { type: 'text/html;charset=utf-8' });
+      triggerDownload(blob, 'index.html');
+      showToast('Downloaded index.html ready to share or host!', 'success');
+    };
+
+    function triggerDownload(blob, filename) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+    }
+
+    // ==================== MODAL & UI UTILITIES ====================
+    window.openModal = function(id) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.classList.remove('hidden');
+      el.classList.add('flex');
+    };
+
+    window.closeModal = function(id) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.classList.add('hidden');
+      el.classList.remove('flex');
+    };
+
+    window.toggleSidebar = function(open) {
+      const sb = document.getElementById('sidebar');
+      const bd = document.getElementById('sidebarBackdrop');
+      const isRtl = document.documentElement.dir === 'rtl';
+      if (open) {
+        sb.classList.remove('-translate-x-full', 'rtl:translate-x-full');
+        bd.classList.remove('hidden');
+      } else {
+        sb.classList.add(isRtl ? 'rtl:translate-x-full' : '-translate-x-full');
+        bd.classList.add('hidden');
+      }
+    };
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toastContainer');
+      const colors = {
+        success: 'bg-emerald-700 text-white',
+        error: 'bg-rose-700 text-white',
+        info: 'bg-slate-900 text-white'
+      };
+      const div = document.createElement('div');
+      div.className = `pointer-events-auto px-4 py-3 rounded-xl shadow-lg text-xs sm:text-sm font-medium ${colors[type] || colors.info}`;
+      div.textContent = message;
+      container.appendChild(div);
+      setTimeout(() => div.remove(), 4200);
+    }
+
+    // ==================== BOOTSTRAP ====================
+    (async function boot() {
+      applyTranslations();
+      checkEnvironmentWarnings();
+      await loadInitialData();
+      renderAll();
+      initFirebase();
+    })();
+  </script>
+</body>
+</html>
