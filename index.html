@@ -1,4 +1,7 @@
-<!DOCTYPE html>
+import os
+import re
+
+html_code = r'''<!DOCTYPE html>
 <html lang="en" dir="ltr">
 <head>
   <meta charset="UTF-8" />
@@ -9,28 +12,26 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
   <script>
-    if (window.tailwind) {
-      tailwind.config = {
-        theme: {
-          extend: {
-            fontFamily: {
-              sans: ['Inter', 'Heebo', 'system-ui', '-apple-system', 'sans-serif'],
-            },
-            colors: {
-              brand: {
-                50: '#eef2ff',
-                100: '#e0e7ff',
-                200: '#c7d2fe',
-                500: '#6366f1',
-                600: '#4f46e5',
-                700: '#4338ca',
-                900: '#312e81',
-              }
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'Heebo', 'system-ui', '-apple-system', 'sans-serif'],
+          },
+          colors: {
+            brand: {
+              50: '#eef2ff',
+              100: '#e0e7ff',
+              200: '#c7d2fe',
+              500: '#6366f1',
+              600: '#4f46e5',
+              700: '#4338ca',
+              900: '#312e81',
             }
           }
         }
-      };
-    }
+      }
+    };
   </script>
   <style>
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -118,7 +119,7 @@
           </p>
         </div>
       </div>
-      <button type="button" class="md:hidden p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800" onclick="toggleSidebar(false)" aria-label="Close sidebar">
+      <button class="md:hidden p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800" onclick="toggleSidebar(false)" aria-label="Close sidebar">
         <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
       </button>
     </div>
@@ -129,27 +130,26 @@
         <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400" data-i18n="activeWarehouse">Active Warehouse</span>
         <span id="warehouseSyncBadge" class="text-[10px] px-1.5 py-0.5 rounded bg-slate-700 text-slate-300 font-medium">Local</span>
       </div>
-      <div>
-        <select id="warehouseSelect" onchange="switchWarehouse(this.value)" class="w-full bg-slate-900 border border-slate-700 text-white text-sm rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-brand-500 truncate"></select>
-      </div>
-      <div class="flex items-center gap-1.5">
-        <button type="button" onclick="createNewWarehousePrompt()" class="p-1.5 px-2.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 rounded-lg text-xs font-bold flex items-center justify-center shrink-0 transition" title="New Warehouse" data-i18n-title="newWarehouseTitle">
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
-        </button>
-        <button type="button" onclick="openWarehouseModal()" title="Manage & Share Warehouse" class="p-1.5 px-2.5 bg-brand-600 hover:bg-brand-500 text-white rounded-lg text-xs font-medium flex items-center justify-center shrink-0 transition" data-i18n-title="manageWarehouse">
+      <div class="flex gap-1.5">
+        <select id="warehouseSelect" onchange="switchWarehouse(this.value)" class="flex-1 min-w-0 bg-slate-900 border border-slate-700 text-white text-sm rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-brand-500 truncate"></select>
+        <button onclick="openWarehouseModal()" title="Manage & Share Warehouse" class="px-2.5 py-1.5 bg-brand-600 hover:bg-brand-500 text-white rounded-lg text-xs font-medium flex items-center gap-1 shrink-0 transition" data-i18n-title="manageWarehouse">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z"/></svg>
+          <span data-i18n="shareBtn">Share</span>
         </button>
-        <button type="button" onclick="openJoinWarehouseModal()" class="flex-1 py-1.5 px-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 rounded-lg text-xs font-medium flex items-center justify-center gap-1.5 min-w-0 transition">
-          <svg class="w-3.5 h-3.5 text-emerald-400 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z"/></svg>
-          <span class="truncate" data-i18n="joinWithKey">Join with Key</span>
+      </div>
+      <div class="flex gap-1.5">
+        <button onclick="openJoinWarehouseModal()" class="flex-1 py-1.5 px-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 rounded-lg text-xs font-medium flex items-center justify-center gap-1.5 transition">
+          <svg class="w-3.5 h-3.5 text-emerald-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z"/></svg>
+          <span data-i18n="joinWithKey">Join with Key</span>
         </button>
+        <button onclick="createNewWarehousePrompt()" class="py-1.5 px-2.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 rounded-lg text-xs font-medium transition" title="New Warehouse">+ <span data-i18n="newShort">New</span></button>
       </div>
     </div>
 
     <!-- Navigation: Smart Views & Lists -->
     <div class="flex-1 overflow-y-auto p-3 space-y-4">
       <div class="space-y-1">
-        <button type="button" id="navAllAlerts" onclick="selectView('alerts')" class="w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition text-slate-300 hover:bg-slate-800 hover:text-white">
+        <button id="navAllAlerts" onclick="selectView('alerts')" class="w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition text-slate-300 hover:bg-slate-800 hover:text-white">
           <span class="flex items-center gap-2.5">
             <span class="w-6 h-6 rounded-lg bg-rose-500/20 text-rose-400 flex items-center justify-center">
               <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
@@ -159,7 +159,7 @@
           <span id="globalAlertCount" class="px-2 py-0.5 text-xs font-bold rounded-full bg-rose-500 text-white">0</span>
         </button>
 
-        <button type="button" id="navAllItems" onclick="selectView('all')" class="w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition text-slate-300 hover:bg-slate-800 hover:text-white">
+        <button id="navAllItems" onclick="selectView('all')" class="w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition text-slate-300 hover:bg-slate-800 hover:text-white">
           <span class="flex items-center gap-2.5">
             <span class="w-6 h-6 rounded-lg bg-indigo-500/20 text-indigo-400 flex items-center justify-center">
               <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 10h16M4 14h16M4 18h16"/></svg>
@@ -174,7 +174,7 @@
       <div>
         <div class="flex items-center justify-between gap-2 px-1 mb-2">
           <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 truncate" data-i18n="inventoryLists">Inventory Lists</span>
-          <button type="button" onclick="openListModal()" class="px-2.5 py-1 rounded-lg bg-brand-600 hover:bg-brand-500 text-white text-xs font-semibold flex items-center gap-1 shrink-0 shadow-sm transition">
+          <button onclick="openListModal()" class="px-2.5 py-1 rounded-lg bg-brand-600 hover:bg-brand-500 text-white text-xs font-semibold flex items-center gap-1 shrink-0 shadow-sm transition">
             <span>+</span> <span data-i18n="addList">Add List</span>
           </button>
         </div>
@@ -182,18 +182,31 @@
       </div>
     </div>
 
-    <!-- Bottom Login, Export, Import & Menu Footer -->
+    <!-- Bottom Cloud Sync, Export/Import & Menu Footer -->
     <div class="p-3 border-t border-slate-800 space-y-2 bg-slate-950/40 relative">
+      <button onclick="openCloudModal()" class="w-full py-2 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-left flex items-center justify-between transition">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div id="userAvatarBox" class="w-7 h-7 rounded-full bg-brand-600/30 border border-brand-500/40 flex items-center justify-center text-xs font-bold text-brand-300 shrink-0">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 15a4 4 0 004 4h9a5 5 0 10-.1-9.999 5.002 5.002 0 10-9.78 2.096A4.001 4.001 0 003 15z"/></svg>
+          </div>
+          <div class="min-w-0">
+            <div id="sidebarUserTitle" class="text-xs font-semibold text-white truncate" data-i18n="cloudAccount">Cloud & Google Login</div>
+            <div id="sidebarUserSub" class="text-[11px] text-slate-400 truncate">stockpulse-d76da</div>
+          </div>
+        </div>
+        <svg class="w-4 h-4 text-slate-400 shrink-0 rtl:rotate-180" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+      </button>
+
       <!-- Popover Menu for Language & Share HTML -->
       <div id="footerMoreMenu" class="hidden absolute bottom-14 inset-x-3 z-50 rounded-2xl bg-slate-800 border border-slate-700 shadow-2xl p-3 space-y-3">
         <div>
           <label for="langMenuSelect" class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1.5" data-i18n="languageLabel">Language</label>
           <select id="langMenuSelect" onchange="changeLanguage(this.value)" class="w-full bg-slate-900 border border-slate-600 text-white text-xs font-semibold rounded-xl px-3 py-2 focus:outline-none focus:border-brand-500">
-            <option value="en">English</option>
-            <option value="he">עברית</option>
-            <option value="es">Español</option>
-            <option value="fr">Français</option>
-            <option value="ru">Русский</option>
+            <option value="en">English (EN)</option>
+            <option value="he">עברית (עב)</option>
+            <option value="es">Español (ES)</option>
+            <option value="fr">Français (FR)</option>
+            <option value="ru">Русский (RU)</option>
           </select>
         </div>
         <button type="button" onclick="closeFooterMenu(); downloadTesterHtml();" class="w-full py-2 px-3 rounded-xl bg-slate-900 hover:bg-slate-700 border border-slate-600 text-slate-100 text-xs font-semibold flex items-center justify-center gap-2 transition">
@@ -202,30 +215,22 @@
         </button>
       </div>
 
-      <!-- Login, Export, Import & Menu Icon Row -->
-      <div class="flex items-center gap-1.5">
-        <button type="button" onclick="openCloudModal()" id="sidebarLoginBtn" class="flex-1 min-w-0 py-1.5 px-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition" title="Login">
-          <span id="userAvatarBox" class="w-4 h-4 rounded-full bg-brand-600/40 flex items-center justify-center text-[10px] font-bold text-brand-200 shrink-0">
-            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/></svg>
-          </span>
-          <span id="sidebarUserTitle" class="truncate" data-i18n="loginBtn">Login</span>
-        </button>
-
-        <button type="button" onclick="exportJsonBackup()" class="py-1.5 px-2 rounded-lg bg-brand-600 hover:bg-brand-500 text-white text-xs font-semibold flex items-center justify-center gap-1 shrink-0 transition" data-i18n-title="exportTitle">
+      <!-- Export, Import & Menu Row -->
+      <div class="grid grid-cols-3 gap-1.5">
+        <button type="button" onclick="exportJsonBackup()" class="py-1.5 px-2 rounded-lg bg-brand-600 hover:bg-brand-500 text-white text-xs font-semibold flex items-center justify-center gap-1 transition" data-i18n-title="exportTitle">
           <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
           <span data-i18n="exportBtn">Export</span>
         </button>
-
-        <button type="button" onclick="triggerImportFilePicker()" class="py-1.5 px-2 rounded-lg bg-white hover:bg-slate-100 text-slate-900 border border-slate-300 text-xs font-semibold flex items-center justify-center gap-1 shrink-0 transition" data-i18n-title="importTitle">
+        <button type="button" onclick="triggerImportFilePicker()" class="py-1.5 px-2 rounded-lg bg-white hover:bg-slate-100 text-slate-900 border border-slate-300 text-xs font-semibold flex items-center justify-center gap-1 transition" data-i18n-title="importTitle">
           <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
           <span data-i18n="importBtn">Import</span>
         </button>
-
-        <button type="button" id="footerMenuBtn" onclick="toggleFooterMenu(event)" class="p-1.5 px-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 flex items-center justify-center shrink-0 transition" data-i18n-title="menuBtn" aria-label="Menu">
-          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/></svg>
+        <button type="button" id="footerMenuBtn" onclick="toggleFooterMenu(event)" class="py-1.5 px-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-semibold flex items-center justify-center gap-1 transition" data-i18n-title="menuBtn">
+          <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/></svg>
+          <span data-i18n="menuBtn">Menu</span>
         </button>
       </div>
-      <input id="directImportFileInput" type="file" accept=".json" onchange="importJsonBackup(event)" class="hidden" />
+      <input id="directImportFileInput" type="file" accept=".json,application/json" onchange="importJsonBackup(event)" class="hidden" />
     </div>
   </aside>
 
@@ -234,41 +239,38 @@
     <!-- Top Header -->
     <header class="sticky top-0 z-20 bg-white/90 backdrop-blur border-b border-slate-200 px-4 py-3">
       <div class="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-3">
+        <!-- Left: Hamburger + Current List Title -->
         <div class="flex items-center gap-3 min-w-0">
-          <button type="button" onclick="toggleSidebar(true)" class="md:hidden p-2 rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-100" aria-label="Open menu">
+          <button onclick="toggleSidebar(true)" class="md:hidden p-2 rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-100" aria-label="Open menu">
             <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/></svg>
           </button>
           <div class="min-w-0">
-            <h2 id="warehouseHeaderTitle" class="text-xl sm:text-2xl font-bold text-slate-900 truncate leading-tight">Home Warehouse</h2>
-            <div class="flex items-center gap-2 mt-0.5">
-              <p id="viewTitle" class="text-sm sm:text-base font-normal text-slate-600 truncate">Kitchen Pantry</p>
+            <div class="flex items-center gap-2">
+              <h2 id="viewTitle" class="text-lg sm:text-xl font-bold text-slate-900 truncate">Kitchen Pantry</h2>
               <span id="viewBadge" class="px-2 py-0.5 text-xs font-semibold rounded-full bg-slate-100 text-slate-600">0</span>
             </div>
+            <p id="viewSubtitle" class="text-xs text-slate-500 truncate">Home Warehouse</p>
           </div>
         </div>
 
+        <!-- Right: Action Buttons -->
         <div class="flex items-center gap-2 flex-wrap">
-          <button type="button" onclick="openShelvingModal()" class="px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1.5 transition">
+          <button onclick="openShelvingModal()" class="px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1.5 transition">
             <svg class="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/></svg>
             <span class="hidden sm:inline" data-i18n="manageShelving">Shelving</span>
           </button>
 
-          <button type="button" onclick="openFieldsModal()" class="px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1.5 transition">
+          <button onclick="openFieldsModal()" class="px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1.5 transition">
             <svg class="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"/></svg>
             <span class="hidden sm:inline" data-i18n="manageFields">Fields</span>
           </button>
 
-          <button type="button" onclick="copyRestockList()" data-i18n-title="copyRestockTooltip" title="Copy Restock" class="px-3 py-2 rounded-xl border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-800 text-xs font-semibold flex items-center gap-1.5 transition">
+          <button onclick="copySupermarketList()" data-i18n-title="copyToClipboardTooltip" title="Copy to clipboard" class="px-3 py-2 rounded-xl border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-800 text-xs font-semibold flex items-center gap-1.5 transition">
             <svg class="w-4 h-4 text-amber-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3"/></svg>
-            <span class="hidden sm:inline" data-i18n="copyRestock">Copy Restock</span>
+            <span class="hidden sm:inline" data-i18n="copyToClipboard">Copy to clipboard</span>
           </button>
 
-          <button type="button" onclick="copyFullList()" data-i18n-title="copyListTooltip" title="Copy List" class="px-3 py-2 rounded-xl border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 text-xs font-semibold flex items-center gap-1.5 transition">
-            <svg class="w-4 h-4 text-indigo-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/></svg>
-            <span class="hidden sm:inline" data-i18n="copyList">Copy List</span>
-          </button>
-
-          <button type="button" onclick="openItemModal()" class="px-3.5 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs sm:text-sm font-semibold flex items-center gap-1.5 shadow-sm shadow-brand-600/20 transition">
+          <button onclick="openItemModal()" class="px-3.5 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs sm:text-sm font-semibold flex items-center gap-1.5 shadow-sm shadow-brand-600/20 transition">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
             <span data-i18n="addItem">Add Item</span>
           </button>
@@ -283,7 +285,7 @@
           <svg class="w-4 h-4 text-amber-600 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
           <span id="environmentBannerText"></span>
         </div>
-        <button type="button" onclick="document.getElementById('environmentBanner').classList.add('hidden')" class="text-amber-700 hover:text-amber-950 font-semibold underline">Dismiss</button>
+        <button onclick="document.getElementById('environmentBanner').classList.add('hidden')" class="text-amber-700 hover:text-amber-950 font-semibold underline">Dismiss</button>
       </div>
     </div>
 
@@ -292,7 +294,7 @@
       <div class="max-w-6xl mx-auto flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
         <div class="relative flex-1">
           <svg class="w-4 h-4 text-slate-400 absolute start-3 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
-          <input id="searchInput" type="text" oninput="renderItems()" placeholder="Search items" data-i18n-placeholder="searchPlaceholder" class="w-full ps-9 pe-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:bg-white focus:border-brand-500 transition" />
+          <input id="searchInput" type="text" oninput="renderItems()" placeholder="Search items, description, shelving, custom fields..." data-i18n-placeholder="searchPlaceholder" class="w-full ps-9 pe-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:bg-white focus:border-brand-500 transition" />
         </div>
 
         <div class="flex items-center gap-2 overflow-x-auto pb-0.5 sm:pb-0">
@@ -328,7 +330,7 @@
         </div>
         <h3 class="text-base font-bold text-slate-800 mb-1" data-i18n="emptyTitle">No items found</h3>
         <p class="text-sm text-slate-500 max-w-sm mb-4" data-i18n="emptyDesc">Add your first item to start tracking quantities, shelving locations, and low-stock alerts.</p>
-        <button type="button" onclick="openItemModal()" class="px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold shadow-sm transition" data-i18n="addItem">Add Item</button>
+        <button onclick="openItemModal()" class="px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold shadow-sm transition" data-i18n="addItem">Add Item</button>
       </div>
     </div>
   </main>
@@ -340,14 +342,19 @@
     <div class="bg-white rounded-2xl shadow-2xl max-w-lg w-full max-h-[92vh] flex flex-col overflow-hidden">
       <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
         <h3 id="itemModalTitle" class="text-base font-bold text-slate-900">Add Item</h3>
-        <button type="button" onclick="closeModal('itemModal')" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100">
+        <button onclick="closeModal('itemModal')" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100">
           <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
         </button>
       </div>
 
       <form id="itemForm" onsubmit="saveItemForm(event)" class="p-5 overflow-y-auto space-y-4">
         <input type="hidden" id="itemId" />
-        <input type="hidden" id="itemListId" />
+
+        <!-- Target List -->
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1" data-i18n="fieldList">Inventory List</label>
+          <select id="itemListId" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:border-brand-500 bg-white"></select>
+        </div>
 
         <!-- Name -->
         <div>
@@ -357,7 +364,10 @@
 
         <!-- Shelving Combobox directly under Item Name -->
         <div>
-          <label class="block text-xs font-semibold text-slate-700 mb-1" data-i18n="fieldShelving">Shelving</label>
+          <div class="flex items-center justify-between mb-1">
+            <label class="block text-xs font-semibold text-slate-700" data-i18n="fieldShelving">Shelving</label>
+            <button type="button" onclick="openShelvingModal()" class="text-xs font-semibold text-brand-600 hover:text-brand-700" data-i18n="editShelvingList">Edit shelving list</button>
+          </div>
           <select id="itemLocation" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white focus:outline-none focus:border-brand-500 disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed"></select>
         </div>
 
@@ -394,13 +404,13 @@
           </div>
           <div>
             <label class="block text-xs font-semibold text-slate-700 mb-1" data-i18n="fieldMinQty">Min Alert</label>
-            <input id="itemMinQty" type="number" step="any" min="0" value="0" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:border-brand-500" />
+            <input id="itemMinQty" type="number" step="any" min="0" value="1" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:border-brand-500" />
           </div>
         </div>
 
         <!-- Photo Upload & Preview -->
         <div>
-          <label class="block text-xs font-semibold text-slate-700 mb-1" data-i18n="fieldPhoto">Photo</label>
+          <label class="block text-xs font-semibold text-slate-700 mb-1" data-i18n="fieldPhoto">Photo (Auto-compressed)</label>
           <div class="flex items-center gap-3">
             <label class="flex-1 cursor-pointer border-2 border-dashed border-slate-300 hover:border-brand-500 rounded-xl p-3 text-center transition">
               <span class="text-xs font-semibold text-brand-600" data-i18n="choosePhoto">Take or Upload Photo</span>
@@ -424,12 +434,12 @@
     </div>
   </div>
 
-  <!-- 2. Move / Transfer Item Modal -->
+  <!-- 2. Move / Transfer Item Modal (Same or Cross-Warehouse) -->
   <div id="moveModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 modal-backdrop">
     <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full p-5 space-y-4">
       <div class="flex items-start justify-between gap-2">
         <h3 id="moveModalTitle" class="text-base font-bold text-slate-900 leading-snug">Move Item From List to List</h3>
-        <button type="button" onclick="closeModal('moveModal')" class="p-1 text-slate-400 hover:text-slate-700 shrink-0">×</button>
+        <button onclick="closeModal('moveModal')" class="p-1 text-slate-400 hover:text-slate-700 shrink-0">×</button>
       </div>
       <p id="moveItemName" class="text-sm font-semibold text-slate-700"></p>
 
@@ -451,8 +461,8 @@
       </div>
 
       <div class="flex justify-end gap-2 pt-1">
-        <button type="button" onclick="closeModal('moveModal')" class="px-4 py-2 rounded-xl border border-slate-200 text-sm font-semibold text-slate-700" data-i18n="cancelBtn">Cancel</button>
-        <button type="button" onclick="confirmMoveItem()" class="px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold" data-i18n="moveBtn">Move</button>
+        <button onclick="closeModal('moveModal')" class="px-4 py-2 rounded-xl border border-slate-200 text-sm font-semibold text-slate-700" data-i18n="cancelBtn">Cancel</button>
+        <button onclick="confirmMoveItem()" class="px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold" data-i18n="moveBtn">Move</button>
       </div>
     </div>
   </div>
@@ -462,7 +472,7 @@
     <div class="bg-white rounded-2xl shadow-2xl max-w-sm w-full p-5 space-y-4">
       <div class="flex items-center justify-between">
         <h3 id="listModalTitle" class="text-base font-bold text-slate-900">New Inventory List</h3>
-        <button type="button" onclick="closeModal('listModal')" class="p-1 text-slate-400 hover:text-slate-700">×</button>
+        <button onclick="closeModal('listModal')" class="p-1 text-slate-400 hover:text-slate-700">×</button>
       </div>
       <input type="hidden" id="editListId" />
       <div>
@@ -470,8 +480,8 @@
         <input id="listNameInput" type="text" placeholder="e.g., Freezer, Garage, Pharmacy" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:border-brand-500" />
       </div>
       <div class="flex justify-end gap-2">
-        <button type="button" onclick="closeModal('listModal')" class="px-4 py-2 rounded-xl border border-slate-200 text-sm font-semibold text-slate-700" data-i18n="cancelBtn">Cancel</button>
-        <button type="button" onclick="saveListForm()" class="px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold" data-i18n="saveBtn">Save</button>
+        <button onclick="closeModal('listModal')" class="px-4 py-2 rounded-xl border border-slate-200 text-sm font-semibold text-slate-700" data-i18n="cancelBtn">Cancel</button>
+        <button onclick="saveListForm()" class="px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold" data-i18n="saveBtn">Save</button>
       </div>
     </div>
   </div>
@@ -480,34 +490,35 @@
   <div id="shelvingModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 modal-backdrop">
     <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full max-h-[88vh] flex flex-col overflow-hidden">
       <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
-        <h3 class="text-base font-bold text-slate-900" data-i18n="manageShelvingTitle">Manage Shelving</h3>
+        <h3 class="text-base font-bold text-slate-900" data-i18n="manageShelvingTitle">Manage Shelving Locations</h3>
+        <button onclick="closeModal('shelvingModal')" class="p-1 text-slate-400 hover:text-slate-700">×</button>
       </div>
-      <div class="p-5 overflow-y-auto space-y-4 flex-1">
+      <div class="p-5 overflow-y-auto space-y-4">
         <div class="flex gap-2">
-          <input id="newShelfInput" type="text" oninput="updateAddShelfBtnState()" placeholder="Add new shelf (e.g., Pantry - Top)" class="flex-1 rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:border-brand-500" onkeydown="if(event.key==='Enter'){event.preventDefault();addDraftShelfPreset();}" />
-          <button id="addShelfBtn" type="button" disabled onclick="addDraftShelfPreset()" class="px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed text-white text-sm font-semibold transition" data-i18n="addBtn">Add</button>
+          <input id="newShelfInput" type="text" placeholder="Add new shelf (e.g., Pantry - Top)" class="flex-1 rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:border-brand-500" onkeydown="if(event.key==='Enter'){event.preventDefault();addShelfPreset();}" />
+          <button onclick="addShelfPreset()" class="px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold" data-i18n="addBtn">Add</button>
         </div>
-        <div class="flex items-center justify-end text-xs text-slate-500">
-          <button type="button" onclick="cycleShelfSortMode()" class="px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 font-semibold flex items-center gap-1.5 transition" title="Sort shelving list">
+        <div class="flex items-center justify-between text-xs text-slate-500">
+          <label class="flex items-center gap-1.5 cursor-pointer">
+            <input id="cascadeShelfRename" type="checkbox" checked class="rounded text-brand-600" />
+            <span data-i18n="cascadeShelfHint">Update existing items when renaming</span>
+          </label>
+          <button type="button" onclick="toggleShelfSortDirection()" class="px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 font-semibold flex items-center gap-1 transition" title="Toggle alphabetical sort direction">
             <svg class="w-3.5 h-3.5 text-brand-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 7h7m-7 5h12m-12 5h16M17 4l3 3-3 3"/></svg>
             <span id="shelfSortDirLabel">A–Z</span>
           </button>
         </div>
         <div id="shelvingListContainer" class="space-y-2"></div>
       </div>
-      <div class="px-5 py-3.5 border-t border-slate-200 bg-slate-50 flex items-center justify-end gap-2">
-        <button type="button" onclick="cancelShelvingChanges()" class="px-4 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 text-sm font-semibold transition" data-i18n="cancelBtn">Cancel</button>
-        <button type="button" onclick="saveShelvingChanges()" class="px-5 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold shadow-sm transition" data-i18n="saveBtn">Save</button>
-      </div>
     </div>
   </div>
 
-  <!-- 5. Manage Global Custom Fields Modal -->
+  <!-- 5. Manage Global Custom Fields Modal (Application Level) -->
   <div id="fieldsModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 modal-backdrop">
     <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full max-h-[88vh] flex flex-col overflow-hidden">
       <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
         <h3 class="text-base font-bold text-slate-900" data-i18n="manageFieldsTitle">Global Custom Item Fields</h3>
-        <button type="button" onclick="closeModal('fieldsModal')" class="p-1 text-slate-400 hover:text-slate-700">×</button>
+        <button onclick="closeModal('fieldsModal')" class="p-1 text-slate-400 hover:text-slate-700">×</button>
       </div>
       <div class="p-5 overflow-y-auto space-y-4">
         <p class="text-xs text-slate-500" data-i18n="fieldsHint">Fields added here are saved at the application level and appear on all items across every list and warehouse.</p>
@@ -518,7 +529,7 @@
             <option value="number">Number</option>
             <option value="date">Date</option>
           </select>
-          <button type="button" onclick="addCustomField()" class="px-3.5 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold" data-i18n="addBtn">Add</button>
+          <button onclick="addCustomField()" class="px-3.5 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold" data-i18n="addBtn">Add</button>
         </div>
         <div id="customFieldsList" class="space-y-2"></div>
       </div>
@@ -530,25 +541,25 @@
     <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full max-h-[90vh] flex flex-col overflow-hidden">
       <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
         <h3 class="text-base font-bold text-slate-900" data-i18n="warehouseShareTitle">Warehouse Settings & Family Sharing</h3>
-        <button type="button" onclick="closeModal('warehouseModal')" class="p-1 text-slate-400 hover:text-slate-700">×</button>
+        <button onclick="closeModal('warehouseModal')" class="p-1 text-slate-400 hover:text-slate-700">×</button>
       </div>
       <div class="p-5 overflow-y-auto space-y-4">
         <div>
           <label class="block text-xs font-semibold text-slate-700 mb-1" data-i18n="warehouseNameLabel">Warehouse Name</label>
           <div class="flex gap-2">
             <input id="whNameInput" type="text" class="flex-1 rounded-xl border border-slate-300 px-3 py-2 text-sm" />
-            <button type="button" onclick="renameCurrentWarehouse()" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold" data-i18n="saveBtn">Save</button>
+            <button onclick="renameCurrentWarehouse()" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold" data-i18n="saveBtn">Save</button>
           </div>
         </div>
 
         <div class="p-3.5 rounded-xl bg-indigo-50 border border-indigo-100 space-y-2.5">
           <div class="flex items-center justify-between">
             <span class="text-xs font-bold text-indigo-950" data-i18n="accessKeyLabel">Warehouse Access Key</span>
-            <button type="button" onclick="regenerateWarehouseKey()" class="text-xs font-semibold text-indigo-600 hover:underline" data-i18n="regenerateKey">Regenerate Key</button>
+            <button onclick="regenerateWarehouseKey()" class="text-xs font-semibold text-indigo-600 hover:underline" data-i18n="regenerateKey">Regenerate Key</button>
           </div>
           <div class="flex gap-2">
             <input id="whAccessKeyInput" type="text" readonly class="flex-1 font-mono text-sm font-bold bg-white border border-indigo-200 rounded-lg px-3 py-1.5 text-indigo-900" />
-            <button type="button" onclick="copyInviteCode()" class="px-3 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold shrink-0" data-i18n="copyInviteBtn">Copy Invite Code</button>
+            <button onclick="copyInviteCode()" class="px-3 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold shrink-0" data-i18n="copyInviteBtn">Copy Invite Code</button>
           </div>
           <p class="text-[11px] text-indigo-800/80" data-i18n="inviteExplain">Share this Invite Code (Warehouse ID + Key) with family members. They must sign in and enter this key to unlock all lists in this warehouse.</p>
         </div>
@@ -559,12 +570,12 @@
             <span id="whModalCloudBadge" class="text-xs font-semibold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">Offline</span>
           </div>
           <p id="whModalMembersText" class="text-xs text-slate-600"></p>
-          <button type="button" onclick="pushWarehouseToCloud()" class="w-full py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition" data-i18n="syncNowBtn">Sync Warehouse to Firebase Now</button>
+          <button onclick="pushWarehouseToCloud()" class="w-full py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition" data-i18n="syncNowBtn">Sync Warehouse to Firebase Now</button>
         </div>
 
         <div class="pt-2 border-t border-slate-100 flex justify-between items-center">
-          <button type="button" onclick="deleteCurrentWarehouse()" class="text-xs font-semibold text-rose-600 hover:underline" data-i18n="deleteWarehouseBtn">Delete Warehouse</button>
-          <button type="button" onclick="closeModal('warehouseModal')" class="px-4 py-1.5 rounded-xl bg-slate-100 text-slate-700 text-xs font-semibold" data-i18n="closeBtn">Close</button>
+          <button onclick="deleteCurrentWarehouse()" class="text-xs font-semibold text-rose-600 hover:underline" data-i18n="deleteWarehouseBtn">Delete Warehouse</button>
+          <button onclick="closeModal('warehouseModal')" class="px-4 py-1.5 rounded-xl bg-slate-100 text-slate-700 text-xs font-semibold" data-i18n="closeBtn">Close</button>
         </div>
       </div>
     </div>
@@ -575,7 +586,7 @@
     <div class="bg-white rounded-2xl shadow-2xl max-w-sm w-full p-5 space-y-4">
       <div class="flex items-center justify-between">
         <h3 class="text-base font-bold text-slate-900" data-i18n="joinWarehouseTitle">Join Shared Warehouse</h3>
-        <button type="button" onclick="closeModal('joinWarehouseModal')" class="p-1 text-slate-400 hover:text-slate-700">×</button>
+        <button onclick="closeModal('joinWarehouseModal')" class="p-1 text-slate-400 hover:text-slate-700">×</button>
       </div>
       <p class="text-xs text-slate-600" data-i18n="joinWarehouseDesc">Paste the Invite Code (warehouseId::accessKey) shared by your family member. You must be signed in to connect.</p>
       <div>
@@ -583,21 +594,21 @@
         <input id="joinInviteInput" type="text" placeholder="wh_xxxxxx::SP-1234-ABCD" class="w-full font-mono rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:border-brand-500" />
       </div>
       <div class="flex justify-end gap-2">
-        <button type="button" onclick="closeModal('joinWarehouseModal')" class="px-4 py-2 rounded-xl border border-slate-200 text-sm font-semibold text-slate-700" data-i18n="cancelBtn">Cancel</button>
-        <button type="button" onclick="submitJoinWarehouse()" class="px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold" data-i18n="joinBtn">Unlock & Join</button>
+        <button onclick="closeModal('joinWarehouseModal')" class="px-4 py-2 rounded-xl border border-slate-200 text-sm font-semibold text-slate-700" data-i18n="cancelBtn">Cancel</button>
+        <button onclick="submitJoinWarehouse()" class="px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold" data-i18n="joinBtn">Unlock & Join</button>
       </div>
     </div>
   </div>
 
-  <!-- 8. Login / Cloud Account Modal -->
+  <!-- 8. Cloud & Google Account Modal -->
   <div id="cloudModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 modal-backdrop">
     <div class="bg-white rounded-2xl shadow-2xl max-w-lg w-full max-h-[92vh] flex flex-col overflow-hidden">
       <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
         <div class="flex items-center gap-2">
-          <h3 class="text-base font-bold text-slate-900" data-i18n="cloudModalTitle">Login</h3>
+          <h3 class="text-base font-bold text-slate-900" data-i18n="cloudModalTitle">Cloud Database & Account</h3>
           <span id="cloudModalHeaderDot" class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
         </div>
-        <button type="button" onclick="closeModal('cloudModal')" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100">×</button>
+        <button onclick="closeModal('cloudModal')" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100">×</button>
       </div>
 
       <div class="p-5 overflow-y-auto space-y-4">
@@ -646,6 +657,10 @@
             <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">2. Firebase Project</span>
           </div>
           <p class="text-xs text-slate-600" data-i18n="embeddedConfigDesc">Your Firebase project is pre-configured in this file. Anyone who opens this app connects to the same database using their own Google account and a Warehouse Access Key.</p>
+          <button type="button" onclick="downloadTesterHtml()" class="w-full py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center justify-center gap-2 shadow-sm transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+            <span data-i18n="downloadHtmlTester">Download HTML for Tester / Hosting</span>
+          </button>
         </div>
 
         <details class="p-3.5 rounded-2xl border border-slate-200 bg-slate-50 text-xs">
@@ -695,7 +710,7 @@ service cloud.firestore {
       <img id="lightboxImg" src="" alt="Full item photo" class="max-h-[80vh] rounded-2xl shadow-2xl object-contain bg-slate-900" />
       <div class="flex items-center gap-4 text-white">
         <span id="lightboxCaption" class="text-sm font-semibold"></span>
-        <button type="button" onclick="closeModal('lightboxModal')" class="px-3 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-xs font-semibold">Close</button>
+        <button onclick="closeModal('lightboxModal')" class="px-3 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-xs font-semibold">Close</button>
       </div>
     </div>
   </div>
@@ -703,8 +718,33 @@ service cloud.firestore {
   <!-- Toast Notification & Undo Bar -->
   <div id="toastContainer" class="fixed bottom-4 inset-x-4 sm:inset-x-auto sm:end-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
 
-  <!-- ==================== APPLICATION LOGIC (SYNCHRONOUS + ASYNC FIREBASE) ==================== -->
-  <script>
+  <!-- ==================== APPLICATION LOGIC (ES MODULE) ==================== -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js";
+    import {
+      getAuth,
+      GoogleAuthProvider,
+      signInWithPopup,
+      signInWithEmailAndPassword,
+      createUserWithEmailAndPassword,
+      signOut,
+      onAuthStateChanged
+    } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js";
+    import {
+      initializeFirestore,
+      persistentLocalCache,
+      persistentMultipleTabManager,
+      doc,
+      getDoc,
+      setDoc,
+      updateDoc,
+      deleteDoc,
+      collection,
+      onSnapshot,
+      arrayUnion,
+      writeBatch
+    } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js";
+
     const EMBEDDED_FIREBASE_CONFIG = {
       apiKey: "AIzaSyCsxg9X2RwiaAcMydV0EcfyDpKWyy9UjBg",
       authDomain: "stockpulse-d76da.firebaseapp.com",
@@ -719,7 +759,6 @@ service cloud.firestore {
       en: {
         activeWarehouse: "Active Warehouse",
         manageWarehouse: "Manage & Share Warehouse",
-        newWarehouseTitle: "New Warehouse",
         shareBtn: "Share",
         joinWithKey: "Join with Key",
         newShort: "New",
@@ -727,7 +766,7 @@ service cloud.firestore {
         allWarehouseItems: "All Items",
         inventoryLists: "Inventory Lists",
         addList: "Add List",
-        loginBtn: "Login",
+        cloudAccount: "Cloud & Google Login",
         exportBtn: "Export",
         exportTitle: "Export Full Warehouse",
         importBtn: "Import",
@@ -737,12 +776,10 @@ service cloud.firestore {
         shareAppHtml: "Share HTML",
         manageShelving: "Shelving",
         manageFields: "Fields",
-        copyRestock: "Copy Restock",
-        copyRestockTooltip: "Copy Restock",
-        copyList: "Copy List",
-        copyListTooltip: "Copy List",
+        copyToClipboard: "Copy to clipboard",
+        copyToClipboardTooltip: "Copy to clipboard",
         addItem: "Add Item",
-        searchPlaceholder: "Search items",
+        searchPlaceholder: "Search items, description, shelving, custom fields...",
         allLocations: "All Shelving",
         filterAll: "All Stock",
         filterLow: "Low Stock Only",
@@ -754,6 +791,7 @@ service cloud.firestore {
         sortRecent: "Sort: Recently Updated",
         emptyTitle: "No items found",
         emptyDesc: "Add your first item to start tracking quantities, shelving locations, and low-stock alerts.",
+        fieldList: "Inventory List",
         fieldName: "Item Name",
         fieldShelving: "Shelving",
         noShelvingOption: "No shelving available",
@@ -761,7 +799,8 @@ service cloud.firestore {
         fieldQty: "Quantity",
         fieldUnit: "Unit",
         fieldMinQty: "Min Alert",
-        fieldPhoto: "Photo",
+        editShelvingList: "Edit shelving list",
+        fieldPhoto: "Photo (Auto-compressed)",
         choosePhoto: "Take or Upload Photo",
         cancelBtn: "Cancel",
         saveBtn: "Save",
@@ -770,8 +809,9 @@ service cloud.firestore {
         targetListLabel: "Destination List",
         targetShelvingLabel: "Destination Shelving",
         listNameLabel: "List Name",
-        manageShelvingTitle: "Manage Shelving",
+        manageShelvingTitle: "Manage Shelving Locations",
         addBtn: "Add",
+        cascadeShelfHint: "Update existing items when renaming",
         manageFieldsTitle: "Global Custom Item Fields",
         fieldsHint: "Fields added here are saved at the application level and appear on all items across every list and warehouse.",
         warehouseShareTitle: "Warehouse Settings & Family Sharing",
@@ -788,7 +828,7 @@ service cloud.firestore {
         joinWarehouseDesc: "Paste the Invite Code (warehouseId::accessKey) shared by your family member. You must be signed in to connect.",
         inviteCodeLabel: "Invite Code or Warehouse ID::Key",
         joinBtn: "Unlock & Join",
-        cloudModalTitle: "Login",
+        cloudModalTitle: "Cloud Database & Account",
         notSignedIn: "Not Signed In",
         continueGoogle: "Continue with Google",
         emailLoginToggle: "Or sign in / register with Email & Password",
@@ -796,6 +836,7 @@ service cloud.firestore {
         registerBtn: "Create Account",
         signOutBtn: "Sign Out",
         embeddedConfigDesc: "Your Firebase project is pre-configured in this file. Anyone who opens this app connects to the same database using their own Google account and a Warehouse Access Key.",
+        downloadHtmlTester: "Download HTML for Tester / Hosting",
         firestoreRulesTitle: "Firestore Security Rules (Paste in Firebase Console)",
         lowStockBadge: "LOW STOCK",
         minLabel: "Min",
@@ -803,13 +844,11 @@ service cloud.firestore {
         undoBtn: "Undo",
         itemDeletedMsg: "Item deleted",
         copiedGroceryMsg: "Copied to clipboard!",
-        noLowStockMsg: "No low-stock items to copy right now.",
-        noItemsToCopyMsg: "No items to copy right now."
+        noLowStockMsg: "No low-stock items to copy right now."
       },
       he: {
         activeWarehouse: "מחסן פעיל",
         manageWarehouse: "ניהול ושיתוף מחסן",
-        newWarehouseTitle: "מחסן חדש",
         shareBtn: "שיתוף",
         joinWithKey: "הצטרפות עם מפתח",
         newShort: "חדש",
@@ -817,7 +856,7 @@ service cloud.firestore {
         allWarehouseItems: "כל הפריטים",
         inventoryLists: "רשימות מלאי",
         addList: "הוסף רשימה",
-        loginBtn: "התחברות",
+        cloudAccount: "ענן והתחברות Google",
         exportBtn: "ייצוא",
         exportTitle: "ייצוא מחסן מלא",
         importBtn: "ייבוא",
@@ -827,12 +866,10 @@ service cloud.firestore {
         shareAppHtml: "שתף HTML",
         manageShelving: "מדפים",
         manageFields: "שדות",
-        copyRestock: "העתק חוסרים",
-        copyRestockTooltip: "העתק חוסרים",
-        copyList: "העתק רשימה",
-        copyListTooltip: "העתק רשימה",
+        copyToClipboard: "העתק ללוח",
+        copyToClipboardTooltip: "העתק ללוח",
         addItem: "הוסף פריט",
-        searchPlaceholder: "חיפוש פריטים",
+        searchPlaceholder: "חיפוש פריט, תיאור, מיקום מדף...",
         allLocations: "כל המדפים",
         filterAll: "כל המלאי",
         filterLow: "מלאי נמוך בלבד",
@@ -844,6 +881,7 @@ service cloud.firestore {
         sortRecent: "מיון: עודכן לאחרונה",
         emptyTitle: "לא נמצאו פריטים",
         emptyDesc: "הוסף את הפריט הראשון כדי לעקוב אחר כמויות, מיקום במדפים והתראות חוסר.",
+        fieldList: "רשימת מלאי",
         fieldName: "שם הפריט",
         fieldShelving: "מדף",
         noShelvingOption: "אין מדפים זמינים",
@@ -851,7 +889,8 @@ service cloud.firestore {
         fieldQty: "כמות",
         fieldUnit: "יחידה",
         fieldMinQty: "מינימום להתראה",
-        fieldPhoto: "תמונה",
+        editShelvingList: "ערוך רשימת מדפים",
+        fieldPhoto: "תמונה (דחיסה אוטומטית)",
         choosePhoto: "צלם או העלה תמונה",
         cancelBtn: "ביטול",
         saveBtn: "שמור",
@@ -860,8 +899,9 @@ service cloud.firestore {
         targetListLabel: "רשימת יעד",
         targetShelvingLabel: "מדף יעד",
         listNameLabel: "שם הרשימה",
-        manageShelvingTitle: "ניהול מדפים",
+        manageShelvingTitle: "ניהול מיקומי מדפים",
         addBtn: "הוסף",
+        cascadeShelfHint: "עדכן פריטים קיימים בעת שינוי שם",
         manageFieldsTitle: "שדות מותאמים אישית לכל האפליקציה",
         fieldsHint: "שדות שתוסיף כאן נשמרים ברמת האפליקציה ומופיעים בכל הפריטים בכל המחסנים.",
         warehouseShareTitle: "הגדרות מחסן ושיתוף משפחתי",
@@ -878,7 +918,7 @@ service cloud.firestore {
         joinWarehouseDesc: "הדבק את קוד ההזמנה שקיבלת. יש להתחבר לחשבון תחילה.",
         inviteCodeLabel: "קוד הזמנה (מזהה::מפתח)",
         joinBtn: "פתח והצטרף",
-        cloudModalTitle: "התחברות",
+        cloudModalTitle: "מסד נתונים בענן וחשבון",
         notSignedIn: "לא מחובר",
         continueGoogle: "המשך עם Google",
         emailLoginToggle: "או התחבר / הירשם עם אימייל וסיסמה",
@@ -886,6 +926,7 @@ service cloud.firestore {
         registerBtn: "צור חשבון",
         signOutBtn: "התנתק",
         embeddedConfigDesc: "האפליקציה מחוברת למסד הנתונים שלך. כל משתמש מתחבר עם חשבון ה-Google שלו ומזין מפתח גישה למחסן.",
+        downloadHtmlTester: "הורד קובץ HTML לשיתוף / אחסון",
         firestoreRulesTitle: "חוקי אבטחה Firestore (להדבקה במסוף Firebase)",
         lowStockBadge: "מלאי נמוך",
         minLabel: "מינ'",
@@ -893,13 +934,11 @@ service cloud.firestore {
         undoBtn: "ביטול",
         itemDeletedMsg: "הפריט נמחק",
         copiedGroceryMsg: "הועתק ללוח!",
-        noLowStockMsg: "אין כרגע פריטים במלאי נמוך.",
-        noItemsToCopyMsg: "אין פריטים להעתקה."
+        noLowStockMsg: "אין כרגע פריטים במלאי נמוך."
       },
       es: {
         activeWarehouse: "Almacén Activo",
         manageWarehouse: "Gestionar y Compartir",
-        newWarehouseTitle: "Nuevo Almacén",
         shareBtn: "Compartir",
         joinWithKey: "Unirse con Clave",
         newShort: "Nuevo",
@@ -907,7 +946,7 @@ service cloud.firestore {
         allWarehouseItems: "Todos los Artículos",
         inventoryLists: "Listas de Inventario",
         addList: "Añadir Lista",
-        loginBtn: "Acceder",
+        cloudAccount: "Nube y Cuenta Google",
         exportBtn: "Exportar",
         exportTitle: "Exportar Almacén Completo",
         importBtn: "Importar",
@@ -917,12 +956,10 @@ service cloud.firestore {
         shareAppHtml: "Compartir HTML",
         manageShelving: "Estanterías",
         manageFields: "Campos",
-        copyRestock: "Copiar Faltantes",
-        copyRestockTooltip: "Copiar Faltantes",
-        copyList: "Copiar Lista",
-        copyListTooltip: "Copiar Lista",
+        copyToClipboard: "Copiar al portapapeles",
+        copyToClipboardTooltip: "Copiar al portapapeles",
         addItem: "Añadir Artículo",
-        searchPlaceholder: "Buscar artículos",
+        searchPlaceholder: "Buscar artículos, descripción, estantería...",
         allLocations: "Todas las Estanterías",
         filterAll: "Todo el Stock",
         filterLow: "Solo Stock Bajo",
@@ -934,6 +971,7 @@ service cloud.firestore {
         sortRecent: "Orden: Recientes",
         emptyTitle: "No hay artículos",
         emptyDesc: "Añade tu primer artículo para controlar cantidades, estanterías y alertas.",
+        fieldList: "Lista",
         fieldName: "Nombre",
         fieldShelving: "Estantería",
         noShelvingOption: "Sin estanterías disponibles",
@@ -941,6 +979,7 @@ service cloud.firestore {
         fieldQty: "Cantidad",
         fieldUnit: "Unidad",
         fieldMinQty: "Mínimo Alerta",
+        editShelvingList: "Editar estanterías",
         fieldPhoto: "Foto",
         choosePhoto: "Subir o Tomar Foto",
         cancelBtn: "Cancelar",
@@ -952,6 +991,7 @@ service cloud.firestore {
         listNameLabel: "Nombre de la Lista",
         manageShelvingTitle: "Gestionar Estanterías",
         addBtn: "Añadir",
+        cascadeShelfHint: "Actualizar artículos al renombrar",
         manageFieldsTitle: "Campos Personalizados Globales",
         fieldsHint: "Estos campos están a nivel de aplicación y aparecen en todos los almacenes.",
         warehouseShareTitle: "Configuración y Compartir Almacén",
@@ -968,7 +1008,7 @@ service cloud.firestore {
         joinWarehouseDesc: "Pega el código de invitación (ID::Clave).",
         inviteCodeLabel: "Código de Invitación",
         joinBtn: "Desbloquear y Unirse",
-        cloudModalTitle: "Iniciar Sesión",
+        cloudModalTitle: "Base de Datos y Cuenta",
         notSignedIn: "No Conectado",
         continueGoogle: "Continuar con Google",
         emailLoginToggle: "O iniciar sesión con Email y Contraseña",
@@ -976,6 +1016,7 @@ service cloud.firestore {
         registerBtn: "Registrarse",
         signOutBtn: "Cerrar Sesión",
         embeddedConfigDesc: "Tu proyecto Firebase está integrado. Cada miembro inicia sesión con su cuenta de Google y la clave del almacén.",
+        downloadHtmlTester: "Descargar HTML para Compartir",
         firestoreRulesTitle: "Reglas de Seguridad Firestore",
         lowStockBadge: "STOCK BAJO",
         minLabel: "Mín",
@@ -983,13 +1024,11 @@ service cloud.firestore {
         undoBtn: "Deshacer",
         itemDeletedMsg: "Artículo eliminado",
         copiedGroceryMsg: "¡Copiado al portapapeles!",
-        noLowStockMsg: "No hay artículos con stock bajo.",
-        noItemsToCopyMsg: "No hay artículos para copiar."
+        noLowStockMsg: "No hay artículos con stock bajo."
       },
       fr: {
         activeWarehouse: "Entrepôt Actif",
         manageWarehouse: "Gérer et Partager",
-        newWarehouseTitle: "Nouvel Entrepôt",
         shareBtn: "Partager",
         joinWithKey: "Rejoindre (Clé)",
         newShort: "Nouveau",
@@ -997,7 +1036,7 @@ service cloud.firestore {
         allWarehouseItems: "Tous les Articles",
         inventoryLists: "Listes d'Inventaire",
         addList: "Ajouter Liste",
-        loginBtn: "Connexion",
+        cloudAccount: "Cloud & Compte Google",
         exportBtn: "Exporter",
         exportTitle: "Exporter l'Entrepôt Complet",
         importBtn: "Importer",
@@ -1007,12 +1046,10 @@ service cloud.firestore {
         shareAppHtml: "Partager HTML",
         manageShelving: "Étagères",
         manageFields: "Champs",
-        copyRestock: "Copier Réassort",
-        copyRestockTooltip: "Copier Réassort",
-        copyList: "Copier Liste",
-        copyListTooltip: "Copier Liste",
+        copyToClipboard: "Copier dans le presse-papiers",
+        copyToClipboardTooltip: "Copier dans le presse-papiers",
         addItem: "Ajouter Article",
-        searchPlaceholder: "Rechercher des articles",
+        searchPlaceholder: "Rechercher articles, description, étagère...",
         allLocations: "Toutes les Étagères",
         filterAll: "Tout le Stock",
         filterLow: "Stock Bas Uniquement",
@@ -1024,6 +1061,7 @@ service cloud.firestore {
         sortRecent: "Tri : Récents",
         emptyTitle: "Aucun article",
         emptyDesc: "Ajoutez votre premier article pour suivre les quantités et alertes.",
+        fieldList: "Liste",
         fieldName: "Nom",
         fieldShelving: "Étagère",
         noShelvingOption: "Aucune étagère disponible",
@@ -1031,6 +1069,7 @@ service cloud.firestore {
         fieldQty: "Quantité",
         fieldUnit: "Unité",
         fieldMinQty: "Seuil Alerte",
+        editShelvingList: "Modifier les étagères",
         fieldPhoto: "Photo",
         choosePhoto: "Prendre ou Choisir Photo",
         cancelBtn: "Annuler",
@@ -1042,6 +1081,7 @@ service cloud.firestore {
         listNameLabel: "Nom de la Liste",
         manageShelvingTitle: "Gérer les Étagères",
         addBtn: "Ajouter",
+        cascadeShelfHint: "Mettre à jour les articles lors du renommage",
         manageFieldsTitle: "Champs Personnalisés Globaux",
         fieldsHint: "Ces champs sont au niveau de l'application et apparaissent dans tous les entrepôts.",
         warehouseShareTitle: "Paramètres & Partage Famille",
@@ -1058,7 +1098,7 @@ service cloud.firestore {
         joinWarehouseDesc: "Collez le code d'invitation (ID::Clé).",
         inviteCodeLabel: "Code d'Invitation",
         joinBtn: "Déverrouiller",
-        cloudModalTitle: "Connexion",
+        cloudModalTitle: "Base de Données & Compte",
         notSignedIn: "Non Connecté",
         continueGoogle: "Continuer avec Google",
         emailLoginToggle: "Ou connexion par Email et Mot de passe",
@@ -1066,6 +1106,7 @@ service cloud.firestore {
         registerBtn: "Créer un compte",
         signOutBtn: "Déconnexion",
         embeddedConfigDesc: "Projet Firebase pré-configuré. Chaque membre se connecte avec son compte Google et la clé d'entrepôt.",
+        downloadHtmlTester: "Télécharger HTML pour Testeur",
         firestoreRulesTitle: "Règles de Sécurité Firestore",
         lowStockBadge: "STOCK BAS",
         minLabel: "Min",
@@ -1073,13 +1114,11 @@ service cloud.firestore {
         undoBtn: "Annuler",
         itemDeletedMsg: "Article supprimé",
         copiedGroceryMsg: "Copié dans le presse-papiers !",
-        noLowStockMsg: "Aucun article en stock bas.",
-        noItemsToCopyMsg: "Aucun article à copier."
+        noLowStockMsg: "Aucun article en stock bas."
       },
       ru: {
         activeWarehouse: "Активный склад",
         manageWarehouse: "Настройки и доступ",
-        newWarehouseTitle: "Новый склад",
         shareBtn: "Доступ",
         joinWithKey: "Войти по ключу",
         newShort: "Новый",
@@ -1087,7 +1126,7 @@ service cloud.firestore {
         allWarehouseItems: "Все товары",
         inventoryLists: "Списки инвентаря",
         addList: "Добавить список",
-        loginBtn: "Войти",
+        cloudAccount: "Облако и Google Вход",
         exportBtn: "Экспорт",
         exportTitle: "Экспорт полного склада",
         importBtn: "Импорт",
@@ -1097,12 +1136,10 @@ service cloud.firestore {
         shareAppHtml: "Поделиться HTML",
         manageShelving: "Полки",
         manageFields: "Поля",
-        copyRestock: "Копировать дефицит",
-        copyRestockTooltip: "Копировать дефицит",
-        copyList: "Копировать список",
-        copyListTooltip: "Копировать список",
+        copyToClipboard: "Копировать в буфер",
+        copyToClipboardTooltip: "Копировать в буфер",
         addItem: "Добавить",
-        searchPlaceholder: "Поиск товаров",
+        searchPlaceholder: "Поиск по названию, описанию, полке...",
         allLocations: "Все полки",
         filterAll: "Весь товар",
         filterLow: "Только мало",
@@ -1114,6 +1151,7 @@ service cloud.firestore {
         sortRecent: "Сорт: Недавние",
         emptyTitle: "Товары не найдены",
         emptyDesc: "Добавьте первый товар для учета остатков и уведомлений.",
+        fieldList: "Список",
         fieldName: "Название",
         fieldShelving: "Полка",
         noShelvingOption: "Нет доступных полок",
@@ -1121,6 +1159,7 @@ service cloud.firestore {
         fieldQty: "Количество",
         fieldUnit: "Ед. изм.",
         fieldMinQty: "Мин. остаток",
+        editShelvingList: "Редактировать полки",
         fieldPhoto: "Фото",
         choosePhoto: "Выбрать или снять фото",
         cancelBtn: "Отмена",
@@ -1132,6 +1171,7 @@ service cloud.firestore {
         listNameLabel: "Название списка",
         manageShelvingTitle: "Управление полками",
         addBtn: "Добавить",
+        cascadeShelfHint: "Обновлять товары при переименовании",
         manageFieldsTitle: "Общие доп. поля",
         fieldsHint: "Эти поля хранятся на уровне приложения и доступны во всех складах.",
         warehouseShareTitle: "Склад и семейный доступ",
@@ -1148,7 +1188,7 @@ service cloud.firestore {
         joinWarehouseDesc: "Вставьте код приглашения (ID::Ключ).",
         inviteCodeLabel: "Код приглашения",
         joinBtn: "Подключиться",
-        cloudModalTitle: "Вход",
+        cloudModalTitle: "База данных и аккаунт",
         notSignedIn: "Не выполнен вход",
         continueGoogle: "Войти через Google",
         emailLoginToggle: "Или войти по Email и паролю",
@@ -1156,6 +1196,7 @@ service cloud.firestore {
         registerBtn: "Регистрация",
         signOutBtn: "Выйти",
         embeddedConfigDesc: "База Firebase встроена. Каждый участник входит через свой Google аккаунт и ключ склада.",
+        downloadHtmlTester: "Скачать HTML для отправки",
         firestoreRulesTitle: "Правила безопасности Firestore",
         lowStockBadge: "МАЛО",
         minLabel: "Мин",
@@ -1163,8 +1204,7 @@ service cloud.firestore {
         undoBtn: "Отмена",
         itemDeletedMsg: "Товар удален",
         copiedGroceryMsg: "Скопировано в буфер обмена!",
-        noLowStockMsg: "Нет товаров с низким остатком.",
-        noItemsToCopyMsg: "Нет товаров для копирования."
+        noLowStockMsg: "Нет товаров с низким остатком."
       }
     };
 
@@ -1194,24 +1234,24 @@ service cloud.firestore {
       });
     }
 
-    function changeLanguage(lang) {
+    window.changeLanguage = function(lang) {
       currentLang = lang;
       localStorage.setItem('sp_lang', lang);
       applyTranslations();
-      updateAuthUI();
       renderAll();
-    }
+    };
 
-    function toggleFooterMenu(e) {
+    window.toggleFooterMenu = function(e) {
       if (e) e.stopPropagation();
       const menu = document.getElementById('footerMoreMenu');
-      if (menu) menu.classList.toggle('hidden');
-    }
+      if (!menu) return;
+      menu.classList.toggle('hidden');
+    };
 
-    function closeFooterMenu() {
+    window.closeFooterMenu = function() {
       const menu = document.getElementById('footerMoreMenu');
       if (menu) menu.classList.add('hidden');
-    }
+    };
 
     document.addEventListener('click', (e) => {
       const menu = document.getElementById('footerMoreMenu');
@@ -1246,7 +1286,6 @@ service cloud.firestore {
 
     function dbGetAll(storeName) {
       return new Promise((resolve, reject) => {
-        if (!idb) return resolve([]);
         const tx = idb.transaction(storeName, 'readonly');
         const req = tx.objectStore(storeName).getAll();
         req.onsuccess = () => resolve(req.result || []);
@@ -1256,7 +1295,6 @@ service cloud.firestore {
 
     function dbPut(storeName, obj) {
       return new Promise((resolve, reject) => {
-        if (!idb) return resolve(obj);
         const tx = idb.transaction(storeName, 'readwrite');
         tx.objectStore(storeName).put(obj);
         tx.oncomplete = () => resolve(obj);
@@ -1266,7 +1304,6 @@ service cloud.firestore {
 
     function dbDelete(storeName, key) {
       return new Promise((resolve, reject) => {
-        if (!idb) return resolve();
         const tx = idb.transaction(storeName, 'readwrite');
         tx.objectStore(storeName).delete(key);
         tx.oncomplete = () => resolve();
@@ -1282,18 +1319,17 @@ service cloud.firestore {
       lists: [],
       items: [],
       locations: [],
-      globalFields: [],
-      shelfSortMode: localStorage.getItem('sp_shelf_sort_mode') || 'nameAsc',
+      globalFields: [], // Application-level [{ id, name, type }]
+      shelfSortDir: localStorage.getItem('sp_shelf_sort') || 'asc', // 'asc' | 'desc'
       activeWarehouseId: localStorage.getItem('sp_active_wh') || null,
-      activeView: 'all',
+      activeView: 'all', // 'all' | 'alerts' | listId
       currentUser: null,
       cloudListeners: []
     };
 
-    let draftShelves = [];
-    let deletedDraftShelfIds = [];
-
-    let fb = null; // Holds dynamically loaded Firebase SDK & instances
+    let firebaseApp = null;
+    let auth = null;
+    let firestore = null;
     let lastDeletedItem = null;
     let undoTimer = null;
     let currentItemPhotoBase64 = null;
@@ -1313,31 +1349,23 @@ service cloud.firestore {
     function escapeHtml(str) {
       if (str === null || str === undefined) return '';
       return String(str)
-        .replace(/&/g, '&')
-        .replace(/</g, '<')
-        .replace(/>/g, '>')
-        .replace(/"/g, '"')
-        .replace(/'/g, ''');
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
     }
 
-    // ==================== ASYNC FIREBASE INITIALIZATION ====================
-    async function initFirebase() {
+    // ==================== FIREBASE INITIALIZATION ====================
+    function initFirebase() {
       try {
-        const [appMod, authMod, fsMod] = await Promise.all([
-          import("https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js"),
-          import("https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js"),
-          import("https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js")
-        ]);
-
-        const app = appMod.initializeApp(EMBEDDED_FIREBASE_CONFIG);
-        const auth = authMod.getAuth(app);
-        const firestore = fsMod.initializeFirestore(app, {
-          localCache: fsMod.persistentLocalCache({ tabManager: fsMod.persistentMultipleTabManager() })
+        firebaseApp = initializeApp(EMBEDDED_FIREBASE_CONFIG);
+        auth = getAuth(firebaseApp);
+        firestore = initializeFirestore(firebaseApp, {
+          localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() })
         });
 
-        fb = { app, auth, firestore, ...authMod, ...fsMod };
-
-        fb.onAuthStateChanged(auth, async (user) => {
+        onAuthStateChanged(auth, async (user) => {
           state.currentUser = user;
           updateAuthUI();
           if (user) {
@@ -1347,7 +1375,8 @@ service cloud.firestore {
           }
         });
       } catch (err) {
-        console.warn('Firebase running in offline fallback mode:', err);
+        console.error('Firebase init error:', err);
+        showToast('Firebase init warning: ' + err.message, 'error');
       }
     }
 
@@ -1358,7 +1387,7 @@ service cloud.firestore {
       const text = document.getElementById('environmentBannerText');
 
       if (proto === 'file:' || proto === 'content:') {
-        text.innerHTML = '<strong>Opened as local file:</strong> Google Sign-In requires hosting over <code>https://</code> (such as GitHub Pages or Firebase Hosting). You can still use the app offline or sign in with <strong>Email & Password</strong> in the Login menu.';
+        text.innerHTML = '<strong>Opened as local file:</strong> Google Sign-In requires hosting over <code>https://</code> (such as GitHub Pages or Firebase Hosting). You can still use the app offline or sign in with <strong>Email & Password</strong> in the Cloud menu.';
         banner.classList.remove('hidden');
       } else if (host.includes('googleusercontent.com') || host.includes('webcontainer')) {
         text.innerHTML = '<strong>Sandbox preview detected:</strong> Google Sign-In blocks temporary preview domains. Download the HTML and host it on GitHub Pages or Firebase Hosting for Google Login, or test right now with <strong>Email & Password</strong>.';
@@ -1371,6 +1400,7 @@ service cloud.firestore {
       const dot = document.getElementById('cloudDot');
       const statusLabel = document.getElementById('cloudStatusLabel');
       const userTitle = document.getElementById('sidebarUserTitle');
+      const userSub = document.getElementById('sidebarUserSub');
       const avatarBox = document.getElementById('userAvatarBox');
 
       const pill = document.getElementById('authStatusPill');
@@ -1380,9 +1410,10 @@ service cloud.firestore {
       if (user) {
         dot.className = 'w-2 h-2 rounded-full bg-emerald-400 inline-block';
         statusLabel.textContent = 'Connected to Cloud';
-        userTitle.textContent = user.displayName || user.email || 'Account';
+        userTitle.textContent = user.displayName || user.email || 'Signed In';
+        userSub.textContent = user.email || user.uid;
         if (user.photoURL) {
-          avatarBox.innerHTML = `<img src="${escapeHtml(user.photoURL)}" class="w-4 h-4 rounded-full object-cover" />`;
+          avatarBox.innerHTML = `<img src="${escapeHtml(user.photoURL)}" class="w-7 h-7 rounded-full object-cover" />`;
         } else {
           avatarBox.textContent = (user.email || 'U')[0].toUpperCase();
         }
@@ -1396,8 +1427,9 @@ service cloud.firestore {
       } else {
         dot.className = 'w-2 h-2 rounded-full bg-amber-400 inline-block';
         statusLabel.textContent = 'Local Offline Mode';
-        userTitle.textContent = t('loginBtn');
-        avatarBox.innerHTML = `<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/></svg>`;
+        userTitle.textContent = t('cloudAccount');
+        userSub.textContent = EMBEDDED_FIREBASE_CONFIG.projectId;
+        avatarBox.innerHTML = `<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 15a4 4 0 004 4h9a5 5 0 10-.1-9.999 5.002 5.002 0 10-9.78 2.096A4.001 4.001 0 003 15z"/></svg>`;
 
         pill.textContent = t('notSignedIn');
         pill.className = 'px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-200 text-slate-700';
@@ -1407,14 +1439,11 @@ service cloud.firestore {
       updateWarehouseBadgeUI();
     }
 
-    async function signInWithGoogle() {
-      if (!fb) {
-        showToast('Cloud service unavailable offline.', 'error');
-        return;
-      }
+    window.signInWithGoogle = async function() {
+      if (!auth) return;
       try {
-        const provider = new fb.GoogleAuthProvider();
-        await fb.signInWithPopup(fb.auth, provider);
+        const provider = new GoogleAuthProvider();
+        await signInWithPopup(auth, provider);
         showToast('Signed in with Google!', 'success');
       } catch (err) {
         console.error(err);
@@ -1424,13 +1453,9 @@ service cloud.firestore {
           showToast(err.message, 'error');
         }
       }
-    }
+    };
 
-    async function emailSignIn(isRegister) {
-      if (!fb) {
-        showToast('Cloud service unavailable offline.', 'error');
-        return;
-      }
+    window.emailSignIn = async function(isRegister) {
       const email = document.getElementById('authEmail').value.trim();
       const pass = document.getElementById('authPass').value;
       if (!email || pass.length < 6) {
@@ -1439,22 +1464,22 @@ service cloud.firestore {
       }
       try {
         if (isRegister) {
-          await fb.createUserWithEmailAndPassword(fb.auth, email, pass);
+          await createUserWithEmailAndPassword(auth, email, pass);
           showToast('Account created & signed in!', 'success');
         } else {
-          await fb.signInWithEmailAndPassword(fb.auth, email, pass);
+          await signInWithEmailAndPassword(auth, email, pass);
           showToast('Signed in!', 'success');
         }
       } catch (err) {
         showToast(err.message, 'error');
       }
-    }
+    };
 
-    async function signOutFirebase() {
-      if (!fb) return;
-      await fb.signOut(fb.auth);
+    window.signOutFirebase = async function() {
+      if (!auth) return;
+      await signOut(auth);
       showToast('Signed out', 'info');
-    }
+    };
 
     // ==================== CLOUD SYNC ENGINE ====================
     function detachCloudListeners() {
@@ -1464,12 +1489,13 @@ service cloud.firestore {
 
     function attachWarehouseCloudSync() {
       detachCloudListeners();
-      if (!state.currentUser || !fb) {
+      if (!state.currentUser || !firestore) {
         updateWarehouseBadgeUI();
         return;
       }
 
-      const unsubGlobalFields = fb.onSnapshot(fb.doc(fb.firestore, 'meta', 'globalFields'), async (snap) => {
+      // Listen to application-level global custom fields
+      const unsubGlobalFields = onSnapshot(doc(firestore, 'meta', 'globalFields'), async (snap) => {
         if (snap.exists()) {
           const fields = snap.data().fields || [];
           state.globalFields = fields;
@@ -1487,7 +1513,7 @@ service cloud.firestore {
 
       const whId = wh.id;
 
-      const unsubWh = fb.onSnapshot(fb.doc(fb.firestore, 'warehouses', whId), async (snap) => {
+      const unsubWh = onSnapshot(doc(firestore, 'warehouses', whId), async (snap) => {
         if (snap.exists()) {
           const data = snap.data();
           data.cloudSynced = true;
@@ -1495,12 +1521,11 @@ service cloud.firestore {
           if (idx >= 0) state.warehouses[idx] = { ...state.warehouses[idx], ...data };
           await dbPut('warehouses', state.warehouses[idx]);
           renderWarehouseSelector();
-          renderHeaderInfo();
           updateWarehouseBadgeUI();
         }
       }, (err) => console.warn('Warehouse snapshot error:', err));
 
-      const unsubLists = fb.onSnapshot(fb.collection(fb.firestore, 'warehouses', whId, 'lists'), async (snap) => {
+      const unsubLists = onSnapshot(collection(firestore, 'warehouses', whId, 'lists'), async (snap) => {
         const cloudLists = [];
         for (const d of snap.docs) {
           const item = d.data();
@@ -1515,7 +1540,7 @@ service cloud.firestore {
         renderAll();
       });
 
-      const unsubItems = fb.onSnapshot(fb.collection(fb.firestore, 'warehouses', whId, 'items'), async (snap) => {
+      const unsubItems = onSnapshot(collection(firestore, 'warehouses', whId, 'items'), async (snap) => {
         const cloudItems = [];
         for (const d of snap.docs) {
           const item = d.data();
@@ -1529,7 +1554,7 @@ service cloud.firestore {
         renderAll();
       });
 
-      const unsubLocs = fb.onSnapshot(fb.collection(fb.firestore, 'warehouses', whId, 'locations'), async (snap) => {
+      const unsubLocs = onSnapshot(collection(firestore, 'warehouses', whId, 'locations'), async (snap) => {
         const cloudLocs = [];
         for (const d of snap.docs) {
           const loc = d.data();
@@ -1548,7 +1573,7 @@ service cloud.firestore {
     }
 
     async function pushSingleWarehouseDataToCloud(whId) {
-      if (!state.currentUser || !fb) return;
+      if (!state.currentUser || !firestore) return;
       const wh = state.warehouses.find(w => w.id === whId);
       if (!wh) return;
 
@@ -1562,7 +1587,7 @@ service cloud.firestore {
       wh.updatedAt = Date.now();
 
       await dbPut('warehouses', wh);
-      await fb.setDoc(fb.doc(fb.firestore, 'warehouses', wh.id), {
+      await setDoc(doc(firestore, 'warehouses', wh.id), {
         id: wh.id,
         name: wh.name,
         accessKey: wh.accessKey,
@@ -1572,20 +1597,20 @@ service cloud.firestore {
         updatedAt: wh.updatedAt
       }, { merge: true });
 
-      const batch = fb.writeBatch(fb.firestore);
+      const batch = writeBatch(firestore);
       const whLists = state.lists.filter(l => l.warehouseId === wh.id);
       const whItems = state.items.filter(i => i.warehouseId === wh.id);
       const whLocs = state.locations.filter(l => l.warehouseId === wh.id);
 
-      whLists.forEach(l => batch.set(fb.doc(fb.firestore, 'warehouses', wh.id, 'lists', l.id), l));
-      whItems.forEach(i => batch.set(fb.doc(fb.firestore, 'warehouses', wh.id, 'items', i.id), i));
-      whLocs.forEach(loc => batch.set(fb.doc(fb.firestore, 'warehouses', wh.id, 'locations', loc.id), loc));
-      batch.set(fb.doc(fb.firestore, 'meta', 'globalFields'), { fields: state.globalFields || [] });
+      whLists.forEach(l => batch.set(doc(firestore, 'warehouses', wh.id, 'lists', l.id), l));
+      whItems.forEach(i => batch.set(doc(firestore, 'warehouses', wh.id, 'items', i.id), i));
+      whLocs.forEach(loc => batch.set(doc(firestore, 'warehouses', wh.id, 'locations', loc.id), loc));
+      batch.set(doc(firestore, 'meta', 'globalFields'), { fields: state.globalFields || [] });
 
       await batch.commit();
     }
 
-    async function pushWarehouseToCloud() {
+    window.pushWarehouseToCloud = async function() {
       if (!state.currentUser) {
         openCloudModal();
         showToast('Please sign in first to sync with Firebase.', 'info');
@@ -1602,47 +1627,46 @@ service cloud.firestore {
         console.error(err);
         showToast('Sync error: ' + err.message, 'error');
       }
-    }
+    };
 
     async function syncDocToCloudForWarehouse(whId, subcol, docId, data) {
-      if (!state.currentUser || !fb || !whId) return;
+      if (!state.currentUser || !firestore || !whId) return;
       const wh = state.warehouses.find(w => w.id === whId);
       if (!wh || !wh.cloudSynced) return;
       try {
-        await fb.setDoc(fb.doc(fb.firestore, 'warehouses', whId, subcol, docId), data, { merge: true });
+        await setDoc(doc(firestore, 'warehouses', whId, subcol, docId), data, { merge: true });
       } catch (err) {
         console.warn('Background cloud write failed:', err);
       }
     }
 
     async function deleteDocFromCloudForWarehouse(whId, subcol, docId) {
-      if (!state.currentUser || !fb || !whId) return;
+      if (!state.currentUser || !firestore || !whId) return;
       const wh = state.warehouses.find(w => w.id === whId);
       if (!wh || !wh.cloudSynced) return;
       try {
-        await fb.deleteDoc(fb.doc(fb.firestore, 'warehouses', whId, subcol, docId));
+        await deleteDoc(doc(firestore, 'warehouses', whId, subcol, docId));
       } catch (err) {
         console.warn('Background cloud delete failed:', err);
       }
     }
 
     async function syncGlobalFieldsToCloud() {
-      if (!state.currentUser || !fb) return;
+      if (!state.currentUser || !firestore) return;
       try {
-        await fb.setDoc(fb.doc(fb.firestore, 'meta', 'globalFields'), { fields: state.globalFields || [] }, { merge: true });
+        await setDoc(doc(firestore, 'meta', 'globalFields'), { fields: state.globalFields || [] }, { merge: true });
       } catch (err) {
         console.warn('Global fields cloud write failed:', err);
       }
     }
 
-    async function submitJoinWarehouse() {
+    window.submitJoinWarehouse = async function() {
       if (!state.currentUser) {
         closeModal('joinWarehouseModal');
         openCloudModal();
         showToast('Sign in with Google or Email first to join a shared warehouse.', 'info');
         return;
       }
-      if (!fb) return;
       const raw = document.getElementById('joinInviteInput').value.trim();
       if (!raw.includes('::')) {
         showToast('Invalid format. Use warehouseId::accessKey', 'error');
@@ -1655,8 +1679,8 @@ service cloud.firestore {
       }
 
       try {
-        const whRef = fb.doc(fb.firestore, 'warehouses', whId);
-        const snap = await fb.getDoc(whRef);
+        const whRef = doc(firestore, 'warehouses', whId);
+        const snap = await getDoc(whRef);
         if (!snap.exists()) {
           showToast('Warehouse not found in database.', 'error');
           return;
@@ -1668,9 +1692,9 @@ service cloud.firestore {
         }
 
         const user = state.currentUser;
-        await fb.updateDoc(whRef, {
-          memberUids: fb.arrayUnion(user.uid),
-          ...(user.email ? { memberEmails: fb.arrayUnion(user.email) } : {})
+        await updateDoc(whRef, {
+          memberUids: arrayUnion(user.uid),
+          ...(user.email ? { memberEmails: arrayUnion(user.email) } : {})
         });
 
         const joinedWh = {
@@ -1693,7 +1717,7 @@ service cloud.firestore {
         console.error(err);
         showToast('Join failed: ' + err.message, 'error');
       }
-    }
+    };
 
     // ==================== INITIAL DATA SEEDING & WAREHOUSE HELPERS ====================
     async function loadInitialData() {
@@ -1708,6 +1732,7 @@ service cloud.firestore {
       if (globalDoc) {
         state.globalFields = globalDoc.fields || [];
       } else {
+        // Migrate any legacy per-warehouse fields into application-level global fields
         const merged = [];
         const seenNames = new Set();
         schemaDocs.forEach(s => {
@@ -1818,10 +1843,13 @@ service cloud.firestore {
       return state.warehouses.find(w => w.id === state.activeWarehouseId) || state.warehouses[0];
     }
 
-    function getSortedWarehouseLocations(whId) {
+    function getSortedWarehouseLocations(whId, dir = state.shelfSortDir) {
       return state.locations
         .filter(l => l.warehouseId === whId)
-        .sort((a, b) => (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' }));
+        .sort((a, b) => {
+          const cmp = (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' });
+          return dir === 'desc' ? -cmp : cmp;
+        });
     }
 
     function ensureValidActiveView() {
@@ -1833,15 +1861,15 @@ service cloud.firestore {
       }
     }
 
-    async function switchWarehouse(whId) {
+    window.switchWarehouse = async function(whId) {
       state.activeWarehouseId = whId;
       localStorage.setItem('sp_active_wh', whId);
       ensureValidActiveView();
       attachWarehouseCloudSync();
       renderAll();
-    }
+    };
 
-    async function createNewWarehousePrompt() {
+    window.createNewWarehousePrompt = async function() {
       const name = prompt('New Warehouse Name (e.g., Vacation Cabin, Office):');
       if (!name || !name.trim()) return;
       const whId = uid('wh');
@@ -1864,7 +1892,7 @@ service cloud.firestore {
       state.locations.push(firstShelf);
       await switchWarehouse(whId);
       showToast(`Created warehouse "${newWh.name}"`, 'success');
-    }
+    };
 
     function updateWarehouseBadgeUI() {
       const wh = getActiveWarehouse();
@@ -1941,11 +1969,11 @@ service cloud.firestore {
             <div class="flex items-center gap-1.5 ms-2">
               ${listAlerts > 0 ? `<span class="px-1.5 py-0.2 text-[10px] font-bold rounded-full ${isActive ? 'bg-white text-rose-600' : 'bg-rose-500 text-white'}">${listAlerts}</span>` : ''}
               <span class="text-xs ${isActive ? 'text-indigo-200' : 'text-slate-400'}">${listItems.length}</span>
-              <button type="button" onclick="event.stopPropagation(); openListModal('${escapeHtml(lst.id)}')" class="opacity-60 hover:opacity-100 p-1 rounded hover:bg-black/20" title="Rename">
+              <button onclick="event.stopPropagation(); openListModal('${escapeHtml(lst.id)}')" class="opacity-60 hover:opacity-100 p-1 rounded hover:bg-black/20" title="Rename">
                 <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg>
               </button>
               ${whLists.length > 1 ? `
-              <button type="button" onclick="event.stopPropagation(); deleteList('${escapeHtml(lst.id)}')" class="opacity-60 hover:opacity-100 p-1 rounded hover:bg-rose-500/30 text-rose-300" title="Delete">
+              <button onclick="event.stopPropagation(); deleteList('${escapeHtml(lst.id)}')" class="opacity-60 hover:opacity-100 p-1 rounded hover:bg-rose-500/30 text-rose-300" title="Delete">
                 <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
               </button>` : ''}
             </div>
@@ -1958,17 +1986,17 @@ service cloud.firestore {
 
     function renderHeaderInfo() {
       const wh = getActiveWarehouse();
-      const whTitleEl = document.getElementById('warehouseHeaderTitle');
-      const listTitleEl = document.getElementById('viewTitle');
-      whTitleEl.textContent = wh ? wh.name : '';
+      const titleEl = document.getElementById('viewTitle');
+      const subEl = document.getElementById('viewSubtitle');
+      subEl.textContent = wh ? wh.name : '';
 
       if (state.activeView === 'alerts') {
-        listTitleEl.textContent = t('allLowStock');
+        titleEl.textContent = t('allLowStock');
       } else if (state.activeView === 'all') {
-        listTitleEl.textContent = t('allWarehouseItems');
+        titleEl.textContent = t('allWarehouseItems');
       } else {
         const lst = state.lists.find(l => l.id === state.activeView);
-        listTitleEl.textContent = lst ? lst.name : '';
+        titleEl.textContent = lst ? lst.name : '';
       }
     }
 
@@ -1976,7 +2004,7 @@ service cloud.firestore {
       const whId = state.activeWarehouseId;
       const sel = document.getElementById('locationFilter');
       const prev = sel.value;
-      const whLocs = getSortedWarehouseLocations(whId);
+      const whLocs = getSortedWarehouseLocations(whId, 'asc');
 
       sel.innerHTML = `<option value="">${escapeHtml(t('allLocations'))}</option>` +
         whLocs.map(l => `<option value="${escapeHtml(l.name)}">${escapeHtml(l.name)}</option>`).join('');
@@ -1989,7 +2017,7 @@ service cloud.firestore {
       return 1;
     }
 
-    function renderItems() {
+    window.renderItems = function() {
       const whId = state.activeWarehouseId;
       const query = document.getElementById('searchInput').value.trim().toLowerCase();
       const locFilter = document.getElementById('locationFilter').value;
@@ -2076,7 +2104,7 @@ service cloud.firestore {
               <span>${escapeHtml(t('swipeDeleteLabel'))}</span>
             </div>
 
-            <div draggable="true" class="swipe-card p-3.5 ${isLow ? 'bg-rose-50/40' : 'bg-white'} flex flex-col justify-between gap-3 h-full select-none" data-item-id="${escapeHtml(item.id)}">
+            <div draggable="true" ondblclick="openItemModal('${escapeHtml(item.id)}')" class="swipe-card p-3.5 ${isLow ? 'bg-rose-50/40' : 'bg-white'} flex flex-col justify-between gap-3 h-full select-none" data-item-id="${escapeHtml(item.id)}">
               <!-- Top Row: Photo + Info -->
               <div class="flex items-start gap-3">
                 ${item.photo ? `
@@ -2110,23 +2138,25 @@ service cloud.firestore {
                 </div>
               </div>
 
-              <!-- Bottom Row: Quantity Stepper + Inline Quick Actions -->
-              <div class="pt-2.5 border-t border-slate-100 flex items-center justify-between gap-1.5">
-                <div class="flex items-center gap-1 shrink-0">
-                  <button type="button" onclick="adjustItemQty('${escapeHtml(item.id)}', -${step})" class="w-7 h-7 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 active:scale-95 font-bold text-slate-700 flex items-center justify-center transition">−</button>
-                  <div class="px-1.5 text-center min-w-[3.75rem]">
+              <!-- Bottom Row: Quantity Stepper + Quick Actions -->
+              <div class="pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2">
+                <!-- Stepper -->
+                <div class="flex items-center gap-1.5">
+                  <button type="button" onclick="adjustItemQty('${escapeHtml(item.id)}', -${step})" class="w-8 h-8 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 active:scale-95 font-bold text-slate-700 flex items-center justify-center transition">−</button>
+                  <div class="px-2 text-center min-w-[4.5rem]">
                     <div class="text-sm font-bold ${isLow ? 'text-rose-600' : 'text-slate-900'}">${Number(item.quantity)} <span class="text-xs font-medium text-slate-500">${escapeHtml(item.unit || 'pcs')}</span></div>
                     <div class="text-[10px] text-slate-400">${escapeHtml(t('minLabel'))}: ${Number(item.minQuantity)}</div>
                   </div>
-                  <button type="button" onclick="adjustItemQty('${escapeHtml(item.id)}', ${step})" class="w-7 h-7 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 active:scale-95 font-bold text-slate-700 flex items-center justify-center transition">+</button>
+                  <button type="button" onclick="adjustItemQty('${escapeHtml(item.id)}', ${step})" class="w-8 h-8 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 active:scale-95 font-bold text-slate-700 flex items-center justify-center transition">+</button>
                 </div>
 
-                <div class="flex items-center gap-0.5 shrink-0">
-                  <button type="button" onclick="copySingleItemGrocery('${escapeHtml(item.id)}')" title="Copy" class="p-1.5 rounded-lg text-amber-600 hover:bg-amber-50 transition">
+                <!-- Card Action Buttons: Copy to clipboard, Transfer between lists, Duplicate (two rectangles), Edit, Delete -->
+                <div class="flex items-center gap-1">
+                  <button type="button" onclick="copySingleItemGrocery('${escapeHtml(item.id)}')" data-i18n-title="copyToClipboardTooltip" title="Copy to clipboard" class="p-1.5 rounded-lg text-amber-600 hover:bg-amber-50 transition">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3"/></svg>
                   </button>
 
-                  <button type="button" onclick="openMoveModal('${escapeHtml(item.id)}')" title="Transfer item to another list" class="p-1.5 rounded-lg text-slate-500 hover:text-brand-600 hover:bg-slate-100 transition">
+                  <button type="button" onclick="openMoveModal('${escapeHtml(item.id)}')" title="Move item to another list" class="p-1.5 rounded-lg text-slate-500 hover:text-brand-600 hover:bg-slate-100 transition">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"/></svg>
                   </button>
 
@@ -2134,11 +2164,11 @@ service cloud.firestore {
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><rect x="4" y="4" width="12" height="12" rx="2"/></svg>
                   </button>
 
-                  <button type="button" onclick="openItemModal('${escapeHtml(item.id)}')" title="Edit" class="p-1.5 rounded-lg text-slate-500 hover:text-brand-600 hover:bg-slate-100 transition">
+                  <button type="button" onclick="openItemModal('${escapeHtml(item.id)}')" title="Edit item" class="p-1.5 rounded-lg text-slate-500 hover:text-brand-600 hover:bg-slate-100 transition">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
                   </button>
 
-                  <button type="button" onclick="deleteItemWithUndo('${escapeHtml(item.id)}')" title="Delete" aria-label="Delete" class="p-1.5 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 transition">
+                  <button type="button" onclick="deleteItemWithUndo('${escapeHtml(item.id)}')" title="Delete item" class="p-1.5 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 transition">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
                   </button>
                 </div>
@@ -2149,14 +2179,12 @@ service cloud.firestore {
       }).join('');
 
       attachSwipeAndDragHandlers();
-    }
+    };
 
     // ==================== DRAG TO SIDEBAR LIST (DESKTOP + TOUCH) & SWIPE DELETE ====================
     function highlightSidebarDropTarget(listId) {
-      const draggedItem = draggedItemId ? state.items.find(i => i.id === draggedItemId) : null;
       document.querySelectorAll('.sidebar-list-drop').forEach(el => {
-        const elListId = el.getAttribute('data-drop-list-id');
-        if (listId && elListId === listId && (!draggedItem || draggedItem.listId !== listId)) {
+        if (listId && el.getAttribute('data-drop-list-id') === listId) {
           el.classList.add('drop-target-list');
         } else {
           el.classList.remove('drop-target-list');
@@ -2169,8 +2197,6 @@ service cloud.firestore {
         const targetListId = target.getAttribute('data-drop-list-id');
         target.addEventListener('dragover', (e) => {
           if (!draggedItemId) return;
-          const draggedItem = state.items.find(i => i.id === draggedItemId);
-          if (draggedItem && draggedItem.listId === targetListId) return;
           e.preventDefault();
           highlightSidebarDropTarget(targetListId);
         });
@@ -2207,6 +2233,7 @@ service cloud.firestore {
       document.querySelectorAll('.swipe-card').forEach(card => {
         const itemId = card.getAttribute('data-item-id');
 
+        // HTML5 Drag & Drop (PC / Mouse)
         card.addEventListener('dragstart', (e) => {
           draggedItemId = itemId;
           card.classList.add('dragging-item');
@@ -2222,10 +2249,11 @@ service cloud.firestore {
           draggedItemId = null;
         });
 
+        // Touch: horizontal swipe-left deletes; vertical hold/drag can target sidebar lists
         let startX = 0;
         let startY = 0;
         let currentX = 0;
-        let touchMode = null;
+        let touchMode = null; // null | 'swipe' | 'listDrag'
 
         card.addEventListener('touchstart', (e) => {
           if (e.target.closest('button, img')) return;
@@ -2262,6 +2290,7 @@ service cloud.firestore {
             toggleSidebar(true);
             const sb = document.getElementById('sidebar');
             const sbRect = sb.getBoundingClientRect();
+            // If finger moves toward the sidebar area, detect list row under finger
             if (tx <= sbRect.right + 24) {
               const els = document.elementsFromPoint(Math.min(tx, sbRect.right - 10), ty);
               const listEl = els.find(el => el.classList && el.classList.contains('sidebar-list-drop'));
@@ -2304,7 +2333,7 @@ service cloud.firestore {
     }
 
     // ==================== ITEM CRUD & ACTIONS ====================
-    async function adjustItemQty(itemId, delta) {
+    window.adjustItemQty = async function(itemId, delta) {
       const item = state.items.find(i => i.id === itemId);
       if (!item) return;
       const next = Math.max(0, Math.round((Number(item.quantity) + delta) * 1000) / 1000);
@@ -2314,10 +2343,10 @@ service cloud.firestore {
       await syncDocToCloudForWarehouse(item.warehouseId, 'items', item.id, item);
       renderSidebarLists();
       renderItems();
-    }
+    };
 
     function populateShelvingSelect(selectEl, whId, preferredShelfName = '') {
-      const shelves = getSortedWarehouseLocations(whId);
+      const shelves = getSortedWarehouseLocations(whId, 'asc');
       if (shelves.length === 0) {
         selectEl.innerHTML = `<option value="">${escapeHtml(t('noShelvingOption'))}</option>`;
         selectEl.value = '';
@@ -2336,9 +2365,11 @@ service cloud.firestore {
       }
     }
 
-    function openItemModal(itemId = null) {
+    window.openItemModal = function(itemId = null) {
       const whId = state.activeWarehouseId;
       const whLists = state.lists.filter(l => l.warehouseId === whId);
+      const listSelect = document.getElementById('itemListId');
+      listSelect.innerHTML = whLists.map(l => `<option value="${escapeHtml(l.id)}">${escapeHtml(l.name)}</option>`).join('');
 
       const existing = itemId ? state.items.find(i => i.id === itemId) : null;
       document.getElementById('itemModalTitle').textContent = existing ? 'Edit Item' : t('addItem');
@@ -2354,7 +2385,7 @@ service cloud.firestore {
       document.getElementById('itemDesc').value = existing ? (existing.description || '') : '';
       document.getElementById('itemQty').value = existing ? existing.quantity : 1;
       document.getElementById('itemUnit').value = existing ? (existing.unit || 'pcs') : 'pcs';
-      document.getElementById('itemMinQty').value = existing ? existing.minQuantity : 0;
+      document.getElementById('itemMinQty').value = existing ? existing.minQuantity : 1;
 
       currentItemPhotoBase64 = existing ? (existing.photo || null) : null;
       const previewBox = document.getElementById('itemPhotoPreviewBox');
@@ -2379,9 +2410,9 @@ service cloud.firestore {
       }).join('');
 
       openModal('itemModal');
-    }
+    };
 
-    function handlePhotoUpload(e) {
+    window.handlePhotoUpload = function(e) {
       const file = e.target.files && e.target.files[0];
       if (!file) return;
       const reader = new FileReader();
@@ -2407,22 +2438,20 @@ service cloud.firestore {
         img.src = ev.target.result;
       };
       reader.readAsDataURL(file);
-    }
+    };
 
-    function clearItemPhoto() {
+    window.clearItemPhoto = function() {
       currentItemPhotoBase64 = null;
       document.getElementById('itemPhotoPreviewBox').classList.add('hidden');
       document.getElementById('itemPhotoInput').value = '';
-    }
+    };
 
-    async function saveItemForm(e) {
+    window.saveItemForm = async function(e) {
       e.preventDefault();
       const whId = state.activeWarehouseId;
-      const whLists = state.lists.filter(l => l.warehouseId === whId);
       const existingId = document.getElementById('itemId').value;
       const shelfSelect = document.getElementById('itemLocation');
       const locName = shelfSelect.disabled ? '' : (shelfSelect.value || '').trim();
-      const targetListId = document.getElementById('itemListId').value || (whLists[0]?.id || '');
 
       const customValues = {};
       document.querySelectorAll('[data-custom-field-id]').forEach(inp => {
@@ -2433,7 +2462,7 @@ service cloud.firestore {
       const itemObj = {
         id: existingId || uid('itm'),
         warehouseId: whId,
-        listId: targetListId,
+        listId: document.getElementById('itemListId').value,
         name: document.getElementById('itemName').value.trim(),
         description: document.getElementById('itemDesc').value.trim(),
         quantity: Number(document.getElementById('itemQty').value) || 0,
@@ -2454,9 +2483,9 @@ service cloud.firestore {
       closeModal('itemModal');
       renderAll();
       showToast(existingId ? 'Item updated' : 'Item added', 'success');
-    }
+    };
 
-    async function duplicateItem(itemId) {
+    window.duplicateItem = async function(itemId) {
       const orig = state.items.find(i => i.id === itemId);
       if (!orig) return;
       const copy = {
@@ -2470,10 +2499,10 @@ service cloud.firestore {
       await syncDocToCloudForWarehouse(copy.warehouseId, 'items', copy.id, copy);
       renderAll();
       showToast('Item duplicated', 'success');
-    }
+    };
 
     // ==================== MOVE / TRANSFER ITEM ACROSS LISTS & WAREHOUSES ====================
-    function openMoveModal(itemId) {
+    window.openMoveModal = function(itemId) {
       const item = state.items.find(i => i.id === itemId);
       if (!item) return;
       movingItemId = itemId;
@@ -2490,7 +2519,7 @@ service cloud.firestore {
 
       populateMoveListsAndShelves(item.warehouseId, item.listId, item.location || '');
       openModal('moveModal');
-    }
+    };
 
     function populateMoveListsAndShelves(targetWhId, preferredListId = '', preferredShelfName = '') {
       const targetLists = state.lists.filter(l => l.warehouseId === targetWhId);
@@ -2508,13 +2537,13 @@ service cloud.firestore {
       populateShelvingSelect(shelfSel, targetWhId, preferredShelfName);
     }
 
-    function onMoveWarehouseChanged() {
+    window.onMoveWarehouseChanged = function() {
       const item = state.items.find(i => i.id === movingItemId);
       const targetWhId = document.getElementById('moveTargetWarehouseSelect').value;
       populateMoveListsAndShelves(targetWhId, '', item ? (item.location || '') : '');
-    }
+    };
 
-    async function confirmMoveItem() {
+    window.confirmMoveItem = async function() {
       const item = state.items.find(i => i.id === movingItemId);
       if (!item) {
         closeModal('moveModal');
@@ -2556,9 +2585,9 @@ service cloud.firestore {
       closeModal('moveModal');
       renderAll();
       showToast('Item moved successfully', 'success');
-    }
+    };
 
-    async function deleteItemWithUndo(itemId) {
+    window.deleteItemWithUndo = async function(itemId) {
       const idx = state.items.findIndex(i => i.id === itemId);
       if (idx < 0) return;
       lastDeletedItem = state.items[idx];
@@ -2573,7 +2602,7 @@ service cloud.firestore {
       toast.className = 'pointer-events-auto bg-slate-900 text-white px-4 py-3 rounded-xl shadow-xl flex items-center justify-between gap-4 text-sm';
       toast.innerHTML = `
         <span>${escapeHtml(t('itemDeletedMsg'))}: <strong>${escapeHtml(lastDeletedItem.name)}</strong></span>
-        <button type="button" id="undoDeleteBtn" class="px-3 py-1 rounded-lg bg-brand-500 hover:bg-brand-400 text-white font-bold text-xs">${escapeHtml(t('undoBtn'))}</button>
+        <button id="undoDeleteBtn" class="px-3 py-1 rounded-lg bg-brand-500 hover:bg-brand-400 text-white font-bold text-xs">${escapeHtml(t('undoBtn'))}</button>
       `;
       container.innerHTML = '';
       container.appendChild(toast);
@@ -2593,32 +2622,32 @@ service cloud.firestore {
         lastDeletedItem = null;
         toast.remove();
       }, 5000);
-    }
+    };
 
-    function openLightbox(itemId) {
+    window.openLightbox = function(itemId) {
       const item = state.items.find(i => i.id === itemId);
       if (!item || !item.photo) return;
       document.getElementById('lightboxImg').src = item.photo;
       document.getElementById('lightboxCaption').textContent = item.name;
       openModal('lightboxModal');
-    }
+    };
 
     // ==================== LISTS & NAVIGATION ====================
-    function selectView(view) {
+    window.selectView = function(view) {
       state.activeView = view;
       toggleSidebar(false);
       renderAll();
-    }
+    };
 
-    function openListModal(listId = null) {
+    window.openListModal = function(listId = null) {
       const existing = listId ? state.lists.find(l => l.id === listId) : null;
       document.getElementById('listModalTitle').textContent = existing ? 'Rename List' : t('addList');
       document.getElementById('editListId').value = existing ? existing.id : '';
       document.getElementById('listNameInput').value = existing ? existing.name : '';
       openModal('listModal');
-    }
+    };
 
-    async function saveListForm() {
+    window.saveListForm = async function() {
       const name = document.getElementById('listNameInput').value.trim();
       if (!name) return;
       const editId = document.getElementById('editListId').value;
@@ -2646,9 +2675,9 @@ service cloud.firestore {
 
       closeModal('listModal');
       renderAll();
-    }
+    };
 
-    async function deleteList(listId) {
+    window.deleteList = async function(listId) {
       if (!confirm('Delete this list and all items inside it?')) return;
       const toRemove = state.items.filter(i => i.listId === listId);
       for (const it of toRemove) {
@@ -2661,187 +2690,110 @@ service cloud.firestore {
       await deleteDocFromCloudForWarehouse(state.activeWarehouseId, 'lists', listId);
       ensureValidActiveView();
       renderAll();
-    }
+    };
 
-    // ==================== SHELVING LOCATIONS MANAGER ====================
-    function openShelvingModal() {
-      const whId = state.activeWarehouseId;
-      draftShelves = state.locations
-        .filter(l => l.warehouseId === whId)
-        .map(l => ({ ...l, originalName: l.name }));
-      deletedDraftShelfIds = [];
-      const inp = document.getElementById('newShelfInput');
-      if (inp) inp.value = '';
-      updateAddShelfBtnState();
+    // ==================== SHELVING LOCATIONS MANAGER (SORT A-Z / Z-A, BLOCK DELETE WHEN IN USE) ====================
+    window.openShelvingModal = function() {
       renderShelvingManager();
       openModal('shelvingModal');
-    }
+    };
 
-    function updateAddShelfBtnState() {
-      const inp = document.getElementById('newShelfInput');
-      const btn = document.getElementById('addShelfBtn');
-      if (!inp || !btn) return;
-      btn.disabled = inp.value.trim().length === 0;
-    }
-
-    function cycleShelfSortMode() {
-      const modes = ['nameAsc', 'qtyAsc', 'qtyDesc'];
-      const nextIdx = (modes.indexOf(state.shelfSortMode) + 1) % modes.length;
-      state.shelfSortMode = modes[nextIdx];
-      localStorage.setItem('sp_shelf_sort_mode', state.shelfSortMode);
+    window.toggleShelfSortDirection = function() {
+      state.shelfSortDir = state.shelfSortDir === 'asc' ? 'desc' : 'asc';
+      localStorage.setItem('sp_shelf_sort', state.shelfSortDir);
       renderShelvingManager();
-    }
-
-    function getDraftShelfItemCount(shelf) {
-      const whId = state.activeWarehouseId;
-      const targetName = shelf.originalName || shelf.name;
-      return state.items.filter(i => i.warehouseId === whId && i.location === targetName).length;
-    }
+    };
 
     function renderShelvingManager() {
+      const whId = state.activeWarehouseId;
+      const whLocs = getSortedWarehouseLocations(whId, state.shelfSortDir);
       const sortLabel = document.getElementById('shelfSortDirLabel');
-      if (sortLabel) {
-        if (state.shelfSortMode === 'qtyAsc') sortLabel.textContent = 'Qty ↑';
-        else if (state.shelfSortMode === 'qtyDesc') sortLabel.textContent = 'Qty ↓';
-        else sortLabel.textContent = 'A–Z';
-      }
-
-      const sortedDraft = [...draftShelves].sort((a, b) => {
-        if (state.shelfSortMode === 'qtyAsc') {
-          const diff = getDraftShelfItemCount(a) - getDraftShelfItemCount(b);
-          return diff !== 0 ? diff : (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' });
-        }
-        if (state.shelfSortMode === 'qtyDesc') {
-          const diff = getDraftShelfItemCount(b) - getDraftShelfItemCount(a);
-          return diff !== 0 ? diff : (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' });
-        }
-        return (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' });
-      });
+      if (sortLabel) sortLabel.textContent = state.shelfSortDir === 'asc' ? 'A–Z' : 'Z–A';
 
       const container = document.getElementById('shelvingListContainer');
-      if (sortedDraft.length === 0) {
+      if (whLocs.length === 0) {
         container.innerHTML = `<p class="text-xs text-slate-400 text-center py-4">No shelf presets yet. Add one above.</p>`;
         return;
       }
 
-      container.innerHTML = sortedDraft.map(loc => {
-        const count = getDraftShelfItemCount(loc);
+      container.innerHTML = whLocs.map(loc => {
+        const count = state.items.filter(i => i.warehouseId === whId && i.location === loc.name).length;
         const hasItems = count > 0;
         return `
           <div class="flex items-center gap-2 p-2 rounded-xl border border-slate-200 bg-slate-50">
-            <input type="text" value="${escapeHtml(loc.name)}" oninput="updateDraftShelfName('${escapeHtml(loc.id)}', this.value)" class="flex-1 bg-white border border-slate-200 rounded-lg px-2.5 py-1 text-sm font-medium" />
-            <span class="px-2 py-0.5 rounded-full ${hasItems ? 'bg-amber-100 text-amber-800' : 'bg-slate-200 text-slate-700'} text-xs font-semibold shrink-0" title="Items on this shelf">${count}</span>
-            <button type="button" onclick="deleteDraftShelfPreset('${escapeHtml(loc.id)}')" class="p-1.5 rounded-lg text-xs font-semibold shrink-0 ${hasItems ? 'text-slate-300 cursor-not-allowed' : 'text-rose-600 hover:bg-rose-50'}" title="${hasItems ? 'Move items to another shelf first' : 'Delete shelf'}">×</button>
+            <input type="text" value="${escapeHtml(loc.name)}" onchange="renameShelfPreset('${escapeHtml(loc.id)}', this.value)" class="flex-1 bg-white border border-slate-200 rounded-lg px-2.5 py-1 text-sm font-medium" />
+            <span class="px-2 py-0.5 rounded-full ${hasItems ? 'bg-amber-100 text-amber-800' : 'bg-slate-200 text-slate-700'} text-xs font-semibold" title="Items on this shelf">${count}</span>
+            <button type="button" onclick="deleteShelfPreset('${escapeHtml(loc.id)}')" class="p-1.5 rounded-lg text-xs font-semibold ${hasItems ? 'text-slate-300 cursor-not-allowed' : 'text-rose-600 hover:bg-rose-50'}" title="${hasItems ? 'Move items to another shelf first' : 'Delete shelf'}">×</button>
           </div>
         `;
       }).join('');
     }
 
-    function addDraftShelfPreset() {
+    window.addShelfPreset = async function() {
       const inp = document.getElementById('newShelfInput');
       const name = inp.value.trim();
       const whId = state.activeWarehouseId;
       if (!name) return;
-      if (draftShelves.some(l => l.name.toLowerCase() === name.toLowerCase())) {
+      if (state.locations.some(l => l.warehouseId === whId && l.name.toLowerCase() === name.toLowerCase())) {
         showToast('Shelf already exists.', 'info');
         return;
       }
-      draftShelves.push({
+      const newLoc = {
         id: uid('loc'),
         warehouseId: whId,
-        name,
-        originalName: null
-      });
+        name
+      };
+      state.locations.push(newLoc);
+      await dbPut('locations', newLoc);
+      await syncDocToCloudForWarehouse(whId, 'locations', newLoc.id, newLoc);
       inp.value = '';
-      updateAddShelfBtnState();
       renderShelvingManager();
-    }
+      renderLocationFilterDropdown();
+    };
 
-    function updateDraftShelfName(locId, newName) {
-      const loc = draftShelves.find(l => l.id === locId);
-      if (loc) loc.name = newName;
-    }
+    window.renameShelfPreset = async function(locId, newName) {
+      const trimmed = newName.trim();
+      const loc = state.locations.find(l => l.id === locId);
+      if (!loc || !trimmed || loc.name === trimmed) return;
+      const oldName = loc.name;
+      loc.name = trimmed;
+      await dbPut('locations', loc);
+      await syncDocToCloudForWarehouse(loc.warehouseId, 'locations', loc.id, loc);
 
-    function deleteDraftShelfPreset(locId) {
-      const loc = draftShelves.find(l => l.id === locId);
+      if (document.getElementById('cascadeShelfRename').checked) {
+        const affected = state.items.filter(i => i.warehouseId === loc.warehouseId && i.location === oldName);
+        for (const it of affected) {
+          it.location = trimmed;
+          it.updatedAt = Date.now();
+          await dbPut('items', it);
+          await syncDocToCloudForWarehouse(loc.warehouseId, 'items', it.id, it);
+        }
+      }
+      renderShelvingManager();
+      renderAll();
+    };
+
+    window.deleteShelfPreset = async function(locId) {
+      const loc = state.locations.find(l => l.id === locId);
       if (!loc) return;
-      const count = getDraftShelfItemCount(loc);
-      if (count > 0) {
-        showToast(`Cannot delete "${loc.name}": ${count} item(s) are on this shelf. Move them to another shelf first.`, 'error');
+      const itemsOnShelf = state.items.filter(i => i.warehouseId === loc.warehouseId && i.location === loc.name);
+      if (itemsOnShelf.length > 0) {
+        showToast(`Cannot delete "${loc.name}": ${itemsOnShelf.length} item(s) are on this shelf. Move them to another shelf first.`, 'error');
         return;
       }
-      draftShelves = draftShelves.filter(l => l.id !== locId);
-      if (loc.originalName !== null) {
-        deletedDraftShelfIds.push(locId);
-      }
+      state.locations = state.locations.filter(l => l.id !== locId);
+      await dbDelete('locations', locId);
+      await deleteDocFromCloudForWarehouse(loc.warehouseId, 'locations', locId);
       renderShelvingManager();
-    }
-
-    function cancelShelvingChanges() {
-      draftShelves = [];
-      deletedDraftShelfIds = [];
-      closeModal('shelvingModal');
-    }
-
-    async function saveShelvingChanges() {
-      const whId = state.activeWarehouseId;
-
-      const seenNames = new Set();
-      for (const s of draftShelves) {
-        const trimmed = (s.name || '').trim();
-        if (!trimmed) {
-          showToast('Shelf name cannot be empty.', 'error');
-          return;
-        }
-        const key = trimmed.toLowerCase();
-        if (seenNames.has(key)) {
-          showToast(`Duplicate shelf name: "${trimmed}"`, 'error');
-          return;
-        }
-        seenNames.add(key);
-        s.name = trimmed;
-      }
-
-      for (const delId of deletedDraftShelfIds) {
-        state.locations = state.locations.filter(l => l.id !== delId);
-        await dbDelete('locations', delId);
-        await deleteDocFromCloudForWarehouse(whId, 'locations', delId);
-      }
-
-      for (const s of draftShelves) {
-        const cleanObj = { id: s.id, warehouseId: whId, name: s.name };
-        const existingIdx = state.locations.findIndex(l => l.id === s.id);
-        if (existingIdx >= 0) {
-          state.locations[existingIdx] = cleanObj;
-        } else {
-          state.locations.push(cleanObj);
-        }
-        await dbPut('locations', cleanObj);
-        await syncDocToCloudForWarehouse(whId, 'locations', cleanObj.id, cleanObj);
-
-        if (s.originalName && s.originalName !== s.name) {
-          const affected = state.items.filter(i => i.warehouseId === whId && i.location === s.originalName);
-          for (const it of affected) {
-            it.location = s.name;
-            it.updatedAt = Date.now();
-            await dbPut('items', it);
-            await syncDocToCloudForWarehouse(whId, 'items', it.id, it);
-          }
-        }
-      }
-
-      draftShelves = [];
-      deletedDraftShelfIds = [];
-      closeModal('shelvingModal');
-      renderAll();
-      showToast('Shelving saved', 'success');
-    }
+      renderLocationFilterDropdown();
+      showToast(`Deleted shelf "${loc.name}"`, 'success');
+    };
 
     // ==================== APPLICATION-LEVEL CUSTOM FIELDS ====================
-    function openFieldsModal() {
+    window.openFieldsModal = function() {
       renderCustomFieldsManager();
       openModal('fieldsModal');
-    }
+    };
 
     function renderCustomFieldsManager() {
       const fields = state.globalFields || [];
@@ -2856,12 +2808,12 @@ service cloud.firestore {
             <span class="text-sm font-semibold text-slate-800">${escapeHtml(f.name)}</span>
             <span class="ms-2 px-2 py-0.5 rounded bg-slate-200 text-slate-600 text-[11px] uppercase">${escapeHtml(f.type)}</span>
           </div>
-          <button type="button" onclick="removeCustomField('${escapeHtml(f.id)}')" class="text-rose-600 hover:bg-rose-50 px-2 py-1 rounded-lg text-xs font-semibold">Remove</button>
+          <button onclick="removeCustomField('${escapeHtml(f.id)}')" class="text-rose-600 hover:bg-rose-50 px-2 py-1 rounded-lg text-xs font-semibold">Remove</button>
         </div>
       `).join('');
     }
 
-    async function addCustomField() {
+    window.addCustomField = async function() {
       const name = document.getElementById('newFieldName').value.trim();
       const type = document.getElementById('newFieldType').value;
       if (!name) return;
@@ -2873,61 +2825,61 @@ service cloud.firestore {
       document.getElementById('newFieldName').value = '';
       renderCustomFieldsManager();
       renderItems();
-    }
+    };
 
-    async function removeCustomField(fieldId) {
+    window.removeCustomField = async function(fieldId) {
       const fields = (state.globalFields || []).filter(f => f.id !== fieldId);
       state.globalFields = fields;
       await dbPut('schema', { scopeId: GLOBAL_SCHEMA_ID, fields });
       await syncGlobalFieldsToCloud();
       renderCustomFieldsManager();
       renderItems();
-    }
+    };
 
     // ==================== WAREHOUSE MODAL & SHARING ====================
-    function openWarehouseModal() {
+    window.openWarehouseModal = function() {
       const wh = getActiveWarehouse();
       if (!wh) return;
       document.getElementById('whNameInput').value = wh.name;
       document.getElementById('whAccessKeyInput').value = `${wh.id}::${wh.accessKey}`;
       updateWarehouseBadgeUI();
       openModal('warehouseModal');
-    }
+    };
 
-    async function renameCurrentWarehouse() {
+    window.renameCurrentWarehouse = async function() {
       const wh = getActiveWarehouse();
       const name = document.getElementById('whNameInput').value.trim();
       if (!wh || !name) return;
       wh.name = name;
       wh.updatedAt = Date.now();
       await dbPut('warehouses', wh);
-      if (wh.cloudSynced && state.currentUser && fb) {
-        await fb.updateDoc(fb.doc(fb.firestore, 'warehouses', wh.id), { name: wh.name, updatedAt: wh.updatedAt });
+      if (wh.cloudSynced && state.currentUser && firestore) {
+        await updateDoc(doc(firestore, 'warehouses', wh.id), { name: wh.name, updatedAt: wh.updatedAt });
       }
       renderAll();
       showToast('Warehouse renamed', 'success');
-    }
+    };
 
-    async function regenerateWarehouseKey() {
+    window.regenerateWarehouseKey = async function() {
       const wh = getActiveWarehouse();
       if (!wh) return;
       wh.accessKey = generateAccessKey();
       wh.updatedAt = Date.now();
       await dbPut('warehouses', wh);
       document.getElementById('whAccessKeyInput').value = `${wh.id}::${wh.accessKey}`;
-      if (wh.cloudSynced && state.currentUser && fb) {
-        await fb.updateDoc(fb.doc(fb.firestore, 'warehouses', wh.id), { accessKey: wh.accessKey, updatedAt: wh.updatedAt });
+      if (wh.cloudSynced && state.currentUser && firestore) {
+        await updateDoc(doc(firestore, 'warehouses', wh.id), { accessKey: wh.accessKey, updatedAt: wh.updatedAt });
       }
       showToast('New access key generated!', 'success');
-    }
+    };
 
-    function copyInviteCode() {
+    window.copyInviteCode = function() {
       const val = document.getElementById('whAccessKeyInput').value;
       navigator.clipboard.writeText(val);
       showToast('Invite Code copied! Share it with family members.', 'success');
-    }
+    };
 
-    async function deleteCurrentWarehouse() {
+    window.deleteCurrentWarehouse = async function() {
       if (state.warehouses.length <= 1) {
         showToast('You must keep at least one warehouse.', 'error');
         return;
@@ -2938,70 +2890,50 @@ service cloud.firestore {
       await dbDelete('warehouses', wh.id);
       await switchWarehouse(state.warehouses[0].id);
       closeModal('warehouseModal');
-    }
+    };
 
-    function openJoinWarehouseModal() {
+    window.openJoinWarehouseModal = function() {
       openModal('joinWarehouseModal');
-    }
+    };
 
-    function openCloudModal() {
+    window.openCloudModal = function() {
       openModal('cloudModal');
-    }
+    };
 
-    function copyFirestoreRules() {
+    window.copyFirestoreRules = function() {
       const rules = document.getElementById('firestoreRulesCode').textContent;
       navigator.clipboard.writeText(rules);
       showToast('Firestore rules copied to clipboard!', 'success');
-    }
+    };
 
-    // ==================== COPY RESTOCK & COPY LIST ====================
-    function formatClipboardItemLine(item) {
-      const listObj = state.lists.find(l => l.id === item.listId);
-      const listTag = listObj ? ` [${listObj.name}]` : '';
-      return `* ${item.name} (${item.quantity}/${item.minQuantity} ${item.unit || 'pcs'})${listTag}`;
-    }
-
-    function copyRestockList() {
+    // ==================== COPY TO CLIPBOARD & FULL WAREHOUSE EXPORT/IMPORT ====================
+    window.copySupermarketList = function() {
       const wh = getActiveWarehouse();
-      let scopeItems = state.items.filter(i => i.warehouseId === wh.id);
-      if (state.activeView !== 'all' && state.activeView !== 'alerts') {
-        scopeItems = scopeItems.filter(i => i.listId === state.activeView);
-      }
-      const lowItems = scopeItems.filter(i => Number(i.quantity) <= Number(i.minQuantity));
+      const lowItems = state.items.filter(i => i.warehouseId === wh.id && Number(i.quantity) <= Number(i.minQuantity));
       if (lowItems.length === 0) {
         showToast(t('noLowStockMsg'), 'info');
         return;
       }
-      const lines = lowItems.map(formatClipboardItemLine);
+      const lines = [`🛒 ${wh.name} — Restock List:`];
+      lowItems.forEach(item => {
+        const listObj = state.lists.find(l => l.id === item.listId);
+        const listTag = listObj ? ` [${listObj.name}]` : '';
+        lines.push(`• ${item.name} (${item.quantity} ${item.unit}, Min: ${item.minQuantity} ${item.unit})${listTag}`);
+      });
       navigator.clipboard.writeText(lines.join('\n'));
       showToast(t('copiedGroceryMsg'), 'success');
-    }
+    };
 
-    function copyFullList() {
-      const wh = getActiveWarehouse();
-      let scopeItems = state.items.filter(i => i.warehouseId === wh.id);
-      if (state.activeView === 'alerts') {
-        scopeItems = scopeItems.filter(i => Number(i.quantity) <= Number(i.minQuantity));
-      } else if (state.activeView !== 'all') {
-        scopeItems = scopeItems.filter(i => i.listId === state.activeView);
-      }
-      if (scopeItems.length === 0) {
-        showToast(t('noItemsToCopyMsg'), 'info');
-        return;
-      }
-      const lines = scopeItems.map(formatClipboardItemLine);
-      navigator.clipboard.writeText(lines.join('\n'));
-      showToast(t('copiedGroceryMsg'), 'success');
-    }
-
-    function copySingleItemGrocery(itemId) {
+    window.copySingleItemGrocery = function(itemId) {
       const item = state.items.find(i => i.id === itemId);
       if (!item) return;
-      navigator.clipboard.writeText(formatClipboardItemLine(item));
+      const listObj = state.lists.find(l => l.id === item.listId);
+      const listTag = listObj ? ` [${listObj.name}]` : '';
+      navigator.clipboard.writeText(`• ${item.name} (${item.quantity} ${item.unit})${listTag}`);
       showToast(t('copiedGroceryMsg'), 'success');
-    }
+    };
 
-    function exportJsonBackup() {
+    window.exportJsonBackup = function() {
       const wh = getActiveWarehouse();
       if (!wh) return;
       const whId = wh.id;
@@ -3017,36 +2949,18 @@ service cloud.firestore {
       const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
       triggerDownload(blob, `StockPulse-${wh.name.replace(/[^a-zA-Z0-9_-]+/g, '_')}-${new Date().toISOString().slice(0, 10)}.json`);
       showToast('Full warehouse exported', 'success');
-    }
+    };
 
-    async function triggerImportFilePicker() {
-      if (window.showOpenFilePicker) {
-        try {
-          const [fileHandle] = await window.showOpenFilePicker({
-            types: [
-              {
-                description: 'JSON Files',
-                accept: { 'application/json': ['.json'] }
-              }
-            ],
-            excludeAcceptAllOption: false,
-            multiple: false
-          });
-          const file = await fileHandle.getFile();
-          processImportedJsonFile(file);
-          return;
-        } catch (err) {
-          if (err.name === 'AbortError') return;
-        }
-      }
+    window.triggerImportFilePicker = function() {
       const inp = document.getElementById('directImportFileInput');
       if (inp) {
         inp.value = '';
         inp.click();
       }
-    }
+    };
 
-    function processImportedJsonFile(file) {
+    window.importJsonBackup = function(e) {
+      const file = e.target.files && e.target.files[0];
       if (!file) return;
       const reader = new FileReader();
       reader.onload = async (ev) => {
@@ -3083,19 +2997,14 @@ service cloud.firestore {
         }
       };
       reader.readAsText(file);
-    }
+    };
 
-    function importJsonBackup(e) {
-      const file = e.target.files && e.target.files[0];
-      processImportedJsonFile(file);
-    }
-
-    function downloadTesterHtml() {
+    window.downloadTesterHtml = function() {
       const fullHtml = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
       const blob = new Blob([fullHtml], { type: 'text/html;charset=utf-8' });
       triggerDownload(blob, 'index.html');
       showToast('Downloaded index.html ready to share or host!', 'success');
-    }
+    };
 
     function triggerDownload(blob, filename) {
       const url = URL.createObjectURL(blob);
@@ -3109,21 +3018,21 @@ service cloud.firestore {
     }
 
     // ==================== MODAL & UI UTILITIES ====================
-    function openModal(id) {
+    window.openModal = function(id) {
       const el = document.getElementById(id);
       if (!el) return;
       el.classList.remove('hidden');
       el.classList.add('flex');
-    }
+    };
 
-    function closeModal(id) {
+    window.closeModal = function(id) {
       const el = document.getElementById(id);
       if (!el) return;
       el.classList.add('hidden');
       el.classList.remove('flex');
-    }
+    };
 
-    function toggleSidebar(open) {
+    window.toggleSidebar = function(open) {
       const sb = document.getElementById('sidebar');
       const bd = document.getElementById('sidebarBackdrop');
       const isRtl = document.documentElement.dir === 'rtl';
@@ -3134,7 +3043,7 @@ service cloud.firestore {
         sb.classList.add(isRtl ? 'rtl:translate-x-full' : '-translate-x-full');
         bd.classList.add('hidden');
       }
-    }
+    };
 
     function showToast(message, type = 'info') {
       const container = document.getElementById('toastContainer');
@@ -3161,3 +3070,16 @@ service cloud.firestore {
   </script>
 </body>
 </html>
+'''
+
+# Sanity check all data-i18n attributes exist in I18N.en
+used_keys = set(re.findall(r'data-i18n(?:-(?:placeholder|title))?="([^"]+)"', html_code))
+en_block = re.search(r'en:\s*\{(.*?)\},\s*he:', html_code, re.S).group(1)
+defined_en_keys = set(re.findall(r'(\w+):', en_block))
+missing = used_keys - defined_en_keys
+assert not missing, f"Missing keys in I18N.en: {missing}"
+
+with open("index.html", "w", encoding="utf-8") as f:
+    f.write(html_code)
+
+print(f"Wrote index.html ({os.path.getsize('index.html'):,} bytes) with {len(used_keys)} verified i18n keys.")
