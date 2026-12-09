@@ -364,6 +364,8 @@ function resolveCustomFieldInputSpec(fieldType) {
       return { inputType: 'date', extraAttrs: '' };
     case 'datetime':
       return { inputType: 'datetime-local', extraAttrs: '' };
+    case 'boolean':
+      return { inputType: 'checkbox', extraAttrs: '' };
     default:
       return { inputType: 'text', extraAttrs: '' };
   }
@@ -404,11 +406,29 @@ export function openItemModal(itemId = null) {
   const schema = state.globalFields || [];
   const customContainer = document.getElementById('itemCustomFieldsContainer');
   customContainer.innerHTML = schema.map(f => {
+    const isMandatory = Boolean(f.mandatory);
+
+    if (f.type === 'boolean') {
+      const checked = Boolean(existing && existing.customValues && existing.customValues[f.id] === true);
+      return `
+        <div class="pt-1">
+          <label class="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer select-none">
+            <input
+              type="checkbox"
+              data-custom-field-id="${escapeHtml(f.id)}"
+              ${checked ? 'checked' : ''}
+              class="w-4 h-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500"
+            />
+            <span>${escapeHtml(f.name)}</span>
+          </label>
+        </div>
+      `;
+    }
+
     const rawVal = existing && existing.customValues ? (existing.customValues[f.id] ?? '') : '';
     const val = f.type === 'datetime' && typeof rawVal === 'string' && rawVal.length >= 16
       ? rawVal.slice(0, 16)
       : rawVal;
-    const isMandatory = Boolean(f.mandatory);
     const { inputType, extraAttrs } = resolveCustomFieldInputSpec(f.type);
     return `
       <div>
@@ -482,6 +502,12 @@ export async function saveItemForm(e) {
 
   for (const field of schema) {
     const inp = document.querySelector(`[data-custom-field-id="${CSS.escape(field.id)}"]`);
+
+    if (field.type === 'boolean') {
+      customValues[field.id] = Boolean(inp?.checked);
+      continue;
+    }
+
     const rawValue = inp ? inp.value : '';
     const trimmedValue = typeof rawValue === 'string' ? rawValue.trim() : String(rawValue ?? '').trim();
 
@@ -846,12 +872,27 @@ export async function addCustomField() {
 
   if (!name) return;
 
+  const newField = { id: uid('fld'), name, type, mandatory };
   const fields = state.globalFields || [];
-  fields.push({ id: uid('fld'), name, type, mandatory });
+  fields.push(newField);
   state.globalFields = fields;
 
   await dbPut('schema', { scopeId: GLOBAL_SCHEMA_ID, fields });
   await syncGlobalFieldsToCloud();
+
+  if (type === 'boolean') {
+    for (const item of state.items) {
+      item.customValues = item.customValues || {};
+      if (item.customValues[newField.id] === undefined) {
+        item.customValues[newField.id] = false;
+        item.updatedAt = Date.now();
+        await dbPut('items', item);
+        await syncDocToCloudForWarehouse(item.warehouseId, 'items', item.id, item);
+      }
+    }
+  } else if (mandatory && state.items.length > 0) {
+    showToast(formatText('mandatoryFieldBackfillNotice', { field: name }), 'info');
+  }
 
   if (nameInput) nameInput.value = '';
   if (mandatoryInput) mandatoryInput.checked = false;

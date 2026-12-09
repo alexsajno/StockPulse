@@ -290,8 +290,32 @@ export function renderItems() {
     const step = getUnitStep(item.unit || 'pcs');
 
     const customChips = customSchema
-      .filter(f => item.customValues && item.customValues[f.id] !== undefined && item.customValues[f.id] !== '')
-      .map(f => `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[11px]"><strong>${escapeHtml(f.name)}:</strong> ${escapeHtml(item.customValues[f.id])}</span>`)
+      .filter(f => {
+        if (!item.customValues) return false;
+        const val = item.customValues[f.id];
+        if (f.type === 'boolean') return typeof val === 'boolean';
+        return val !== undefined && val !== '';
+      })
+      .map(f => {
+        const rawVal = item.customValues[f.id];
+        const displayVal = f.type === 'boolean'
+          ? (rawVal ? t('boolYes') : t('boolNo'))
+          : String(rawVal);
+        return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[11px]"><strong>${escapeHtml(f.name)}:</strong> ${escapeHtml(displayVal)}</span>`;
+      })
+      .join('');
+
+    const missingMandatoryChips = customSchema
+      .filter(f => {
+        if (!f.mandatory || f.type === 'boolean') return false;
+        const val = item.customValues ? item.customValues[f.id] : undefined;
+        return val === undefined || val === null || String(val).trim() === '';
+      })
+      .map(f => `
+        <button type="button" onclick="openItemModal('${escapeHtml(item.id)}')" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-100 hover:bg-amber-200 text-amber-900 text-[11px] font-semibold transition" title="${escapeHtml(t('editItemTooltip'))}">
+          ⚠ ${escapeHtml(formatText('missingFieldBadge', { field: f.name }))}
+        </button>
+      `)
       .join('');
 
     return `
@@ -325,6 +349,7 @@ export function renderItems() {
                   </span>
                 ` : ''}
                 ${customChips}
+                ${missingMandatoryChips}
               </div>
             </div>
           </div>
@@ -427,16 +452,19 @@ export function renderCustomFieldsManager() {
     container.innerHTML = `<p class="text-xs text-slate-400 text-center py-4">${escapeHtml(t('noCustomFieldsEmptyMsg'))}</p>`;
     return;
   }
-  container.innerHTML = fields.map(f => `
-    <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl border border-slate-200 bg-slate-50">
-      <div class="min-w-0 flex flex-wrap items-center gap-1.5">
-        <span class="text-sm font-semibold text-slate-800 truncate">${escapeHtml(f.name)}</span>
-        <span class="px-2 py-0.5 rounded bg-slate-200 text-slate-600 text-[11px] uppercase shrink-0">${escapeHtml(f.type)}</span>
-        ${f.mandatory ? `<span class="px-2 py-0.5 rounded bg-rose-100 text-rose-700 text-[11px] font-semibold shrink-0">${escapeHtml(t('mandatoryBadge'))}</span>` : ''}
+  container.innerHTML = fields.map(f => {
+    const typeLabel = f.type === 'boolean' ? t('fieldTypeBoolean') : f.type;
+    return `
+      <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl border border-slate-200 bg-slate-50">
+        <div class="min-w-0 flex flex-wrap items-center gap-1.5">
+          <span class="text-sm font-semibold text-slate-800 truncate">${escapeHtml(f.name)}</span>
+          <span class="px-2 py-0.5 rounded bg-slate-200 text-slate-600 text-[11px] uppercase shrink-0">${escapeHtml(typeLabel)}</span>
+          ${f.mandatory ? `<span class="px-2 py-0.5 rounded bg-rose-100 text-rose-700 text-[11px] font-semibold shrink-0">${escapeHtml(t('mandatoryBadge'))}</span>` : ''}
+        </div>
+        <button type="button" onclick="removeCustomField('${escapeHtml(f.id)}')" class="text-rose-600 hover:bg-rose-50 px-2 py-1 rounded-lg text-xs font-semibold shrink-0">${escapeHtml(t('removeBtn'))}</button>
       </div>
-      <button type="button" onclick="removeCustomField('${escapeHtml(f.id)}')" class="text-rose-600 hover:bg-rose-50 px-2 py-1 rounded-lg text-xs font-semibold shrink-0">${escapeHtml(t('removeBtn'))}</button>
-    </div>
-  `).join('');
+    `;
+  }).join('');
 }
 
 export function populateShelvingSelect(selectEl, whId, preferredShelfName = '') {
