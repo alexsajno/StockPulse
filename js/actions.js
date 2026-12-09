@@ -356,6 +356,19 @@ export async function adjustItemQty(itemId, delta) {
   renderItems();
 }
 
+function resolveCustomFieldInputSpec(fieldType) {
+  switch (fieldType) {
+    case 'number':
+      return { inputType: 'number', extraAttrs: 'step="any"' };
+    case 'date':
+      return { inputType: 'date', extraAttrs: '' };
+    case 'datetime':
+      return { inputType: 'datetime-local', extraAttrs: '' };
+    default:
+      return { inputType: 'text', extraAttrs: '' };
+  }
+}
+
 export function openItemModal(itemId = null) {
   const whId = state.activeWarehouseId;
   const whLists = state.lists.filter(l => l.warehouseId === whId);
@@ -391,11 +404,25 @@ export function openItemModal(itemId = null) {
   const schema = state.globalFields || [];
   const customContainer = document.getElementById('itemCustomFieldsContainer');
   customContainer.innerHTML = schema.map(f => {
-    const val = existing && existing.customValues ? (existing.customValues[f.id] ?? '') : '';
+    const rawVal = existing && existing.customValues ? (existing.customValues[f.id] ?? '') : '';
+    const val = f.type === 'datetime' && typeof rawVal === 'string' && rawVal.length >= 16
+      ? rawVal.slice(0, 16)
+      : rawVal;
+    const isMandatory = Boolean(f.mandatory);
+    const { inputType, extraAttrs } = resolveCustomFieldInputSpec(f.type);
     return `
       <div>
-        <label class="block text-xs font-semibold text-slate-700 mb-1">${escapeHtml(f.name)}</label>
-        <input type="${escapeHtml(f.type || 'text')}" data-custom-field-id="${escapeHtml(f.id)}" value="${escapeHtml(val)}" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:border-brand-500" />
+        <label class="block text-xs font-semibold text-slate-700 mb-1">
+          ${escapeHtml(f.name)}${isMandatory ? ' <span class="text-rose-600">*</span>' : ''}
+        </label>
+        <input
+          type="${inputType}"
+          ${extraAttrs}
+          ${isMandatory ? 'required' : ''}
+          data-custom-field-id="${escapeHtml(f.id)}"
+          value="${escapeHtml(val)}"
+          class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:border-brand-500"
+        />
       </div>
     `;
   }).join('');
@@ -450,11 +477,24 @@ export async function saveItemForm(e) {
     listId = whLists[0]?.id || '';
   }
 
+  const schema = state.globalFields || [];
   const customValues = {};
-  document.querySelectorAll('[data-custom-field-id]').forEach(inp => {
-    const fid = inp.getAttribute('data-custom-field-id');
-    if (inp.value !== '') customValues[fid] = inp.value;
-  });
+
+  for (const field of schema) {
+    const inp = document.querySelector(`[data-custom-field-id="${CSS.escape(field.id)}"]`);
+    const rawValue = inp ? inp.value : '';
+    const trimmedValue = typeof rawValue === 'string' ? rawValue.trim() : String(rawValue ?? '').trim();
+
+    if (field.mandatory && !trimmedValue) {
+      showToast(formatText('customFieldRequiredError', { field: field.name }), 'error');
+      inp?.focus();
+      return;
+    }
+
+    if (trimmedValue !== '') {
+      customValues[field.id] = rawValue;
+    }
+  }
 
   const itemObj = {
     id: existingId || uid('itm'),
@@ -711,8 +751,8 @@ export function renameShelfDraft(locId, newName) {
 
 export function deleteShelfDraft(locId) {
   if ((uiState.shelvingDraft || []).length <= 1) {
-  showToast(t('deleteShelfDisabledTooltip'), 'error');
-  return;
+    showToast(t('deleteShelfDisabledTooltip'), 'error');
+    return;
   }
   const loc = uiState.shelvingDraft.find(l => l.id === locId);
   if (!loc) return;
@@ -796,15 +836,26 @@ export function openFieldsModal() {
 }
 
 export async function addCustomField() {
-  const name = document.getElementById('newFieldName').value.trim();
-  const type = document.getElementById('newFieldType').value;
+  const nameInput = document.getElementById('newFieldName');
+  const typeSelect = document.getElementById('newFieldType');
+  const mandatoryInput = document.getElementById('newFieldMandatory');
+
+  const name = (nameInput?.value || '').trim();
+  const type = typeSelect?.value || 'text';
+  const mandatory = Boolean(mandatoryInput?.checked);
+
   if (!name) return;
+
   const fields = state.globalFields || [];
-  fields.push({ id: uid('fld'), name, type });
+  fields.push({ id: uid('fld'), name, type, mandatory });
   state.globalFields = fields;
+
   await dbPut('schema', { scopeId: GLOBAL_SCHEMA_ID, fields });
   await syncGlobalFieldsToCloud();
-  document.getElementById('newFieldName').value = '';
+
+  if (nameInput) nameInput.value = '';
+  if (mandatoryInput) mandatoryInput.checked = false;
+
   renderCustomFieldsManager();
   renderItems();
 }
@@ -999,7 +1050,12 @@ function processImportedJsonFile(file) {
         const existingMap = new Map((state.globalFields || []).map(f => [f.id, f]));
         importedFields.forEach(f => {
           if (f && f.name) {
-            existingMap.set(f.id || uid('fld'), { id: f.id || uid('fld'), name: f.name, type: f.type || 'text' });
+            existingMap.set(f.id || uid('fld'), {
+              id: f.id || uid('fld'),
+              name: f.name,
+              type: f.type || 'text',
+              mandatory: Boolean(f.mandatory)
+            });
           }
         });
         state.globalFields = Array.from(existingMap.values());

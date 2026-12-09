@@ -402,7 +402,7 @@ export function renderShelvingManager() {
     return;
   }
 
-container.innerHTML = draftWithCounts.map(loc => {
+  container.innerHTML = draftWithCounts.map(loc => {
     const hasItems = loc.count > 0;
     const isLastShelf = draftWithCounts.length <= 1;
     const isDeleteDisabled = hasItems || isLastShelf;
@@ -428,12 +428,13 @@ export function renderCustomFieldsManager() {
     return;
   }
   container.innerHTML = fields.map(f => `
-    <div class="flex items-center justify-between p-2.5 rounded-xl border border-slate-200 bg-slate-50">
-      <div>
-        <span class="text-sm font-semibold text-slate-800">${escapeHtml(f.name)}</span>
-        <span class="ms-2 px-2 py-0.5 rounded bg-slate-200 text-slate-600 text-[11px] uppercase">${escapeHtml(f.type)}</span>
+    <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl border border-slate-200 bg-slate-50">
+      <div class="min-w-0 flex flex-wrap items-center gap-1.5">
+        <span class="text-sm font-semibold text-slate-800 truncate">${escapeHtml(f.name)}</span>
+        <span class="px-2 py-0.5 rounded bg-slate-200 text-slate-600 text-[11px] uppercase shrink-0">${escapeHtml(f.type)}</span>
+        ${f.mandatory ? `<span class="px-2 py-0.5 rounded bg-rose-100 text-rose-700 text-[11px] font-semibold shrink-0">${escapeHtml(t('mandatoryBadge'))}</span>` : ''}
       </div>
-      <button onclick="removeCustomField('${escapeHtml(f.id)}')" class="text-rose-600 hover:bg-rose-50 px-2 py-1 rounded-lg text-xs font-semibold">${escapeHtml(t('removeBtn'))}</button>
+      <button type="button" onclick="removeCustomField('${escapeHtml(f.id)}')" class="text-rose-600 hover:bg-rose-50 px-2 py-1 rounded-lg text-xs font-semibold shrink-0">${escapeHtml(t('removeBtn'))}</button>
     </div>
   `).join('');
 }

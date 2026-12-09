@@ -459,21 +459,28 @@
       </div>
       <div class="p-5 overflow-y-auto space-y-4">
         <p class="text-xs text-slate-500" data-i18n="fieldsHint">Fields added here are saved at the application level and appear on all items across every list and warehouse.</p>
-        <div class="flex gap-2">
-          <input id="newFieldName" type="text" placeholder="Field name (e.g., Expiry Date, Brand)" data-i18n-placeholder="newFieldNamePlaceholder" class="flex-1 rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:border-brand-500" />
-          <select id="newFieldType" class="rounded-xl border border-slate-300 px-2.5 py-2 text-sm bg-white">
-            <option value="text" data-i18n="fieldTypeText">Text</option>
-            <option value="number" data-i18n="fieldTypeNumber">Number</option>
-            <option value="date" data-i18n="fieldTypeDate">Date</option>
-          </select>
-          <button onclick="addCustomField()" class="px-3.5 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold" data-i18n="addBtn">Add</button>
+        <div class="space-y-2.5">
+          <div class="flex gap-2">
+            <input id="newFieldName" type="text" placeholder="Field name (e.g., Expiry Date, Brand)" data-i18n-placeholder="newFieldNamePlaceholder" class="flex-1 rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:border-brand-500" />
+            <select id="newFieldType" class="rounded-xl border border-slate-300 px-2.5 py-2 text-sm bg-white">
+              <option value="text" data-i18n="fieldTypeText">Text</option>
+              <option value="number" data-i18n="fieldTypeNumber">Number</option>
+              <option value="date" data-i18n="fieldTypeDate">Date</option>
+              <option value="datetime" data-i18n="fieldTypeDatetime">Date & Time</option>
+            </select>
+            <button type="button" onclick="addCustomField()" class="px-3.5 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold shrink-0" data-i18n="addBtn">Add</button>
+          </div>
+          <label class="inline-flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer select-none">
+            <input id="newFieldMandatory" type="checkbox" class="w-4 h-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500" />
+            <span data-i18n="fieldMandatoryLabel">Mandatory field (required when adding/editing an item)</span>
+          </label>
         </div>
         <div id="customFieldsList" class="space-y-2"></div>
       </div>
     </div>
   </div>
 
-  <!-- 6. Share Warehouse Modal (#4: Share-only title, rename & delete removed) -->
+  <!-- 6. Share Warehouse Modal -->
   <div id="warehouseModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 modal-backdrop">
     <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full max-h-[90vh] flex flex-col overflow-hidden">
       <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
