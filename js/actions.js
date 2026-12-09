@@ -32,6 +32,7 @@ import {
 } from './render.js';
 
 let warehouseNameModalMode = 'create'; // 'create' | 'rename'
+let customFieldsDraft = [];
 
 function syncWarehouseSubmitButtonState() {
   const input = document.getElementById('warehouseNameInput');
@@ -855,13 +856,18 @@ export async function saveShelvingChanges() {
   showToast(t('shelvingSavedMsg'), 'success');
 }
 
-// ==================== CUSTOM FIELDS ====================
+// ==================== CUSTOM FIELDS (DRAFT UNTIL SAVE) ====================
 export function openFieldsModal() {
-  renderCustomFieldsManager();
+  customFieldsDraft = (state.globalFields || []).map(f => ({ ...f }));
+  const nameInput = document.getElementById('newFieldName');
+  const mandatoryInput = document.getElementById('newFieldMandatory');
+  if (nameInput) nameInput.value = '';
+  if (mandatoryInput) mandatoryInput.checked = false;
+  renderCustomFieldsManager(customFieldsDraft);
   openModal('fieldsModal');
 }
 
-export async function addCustomField() {
+export function addCustomField() {
   const nameInput = document.getElementById('newFieldName');
   const typeSelect = document.getElementById('newFieldType');
   const mandatoryInput = document.getElementById('newFieldMandatory');
@@ -872,42 +878,106 @@ export async function addCustomField() {
 
   if (!name) return;
 
-  const newField = { id: uid('fld'), name, type, mandatory };
-  const fields = state.globalFields || [];
-  fields.push(newField);
-  state.globalFields = fields;
-
-  await dbPut('schema', { scopeId: GLOBAL_SCHEMA_ID, fields });
-  await syncGlobalFieldsToCloud();
-
-  if (type === 'boolean') {
-    for (const item of state.items) {
-      item.customValues = item.customValues || {};
-      if (item.customValues[newField.id] === undefined) {
-        item.customValues[newField.id] = false;
-        item.updatedAt = Date.now();
-        await dbPut('items', item);
-        await syncDocToCloudForWarehouse(item.warehouseId, 'items', item.id, item);
-      }
-    }
-  } else if (mandatory && state.items.length > 0) {
-    showToast(formatText('mandatoryFieldBackfillNotice', { field: name }), 'info');
+  const normalized = name.toLowerCase();
+  if (customFieldsDraft.some(f => (f.name || '').trim().toLowerCase() === normalized)) {
+    showToast(formatText('duplicateFieldError', { field: name }), 'error');
+    nameInput?.focus();
+    nameInput?.select();
+    return;
   }
+
+  customFieldsDraft.push({
+    id: uid('fld'),
+    name,
+    type,
+    mandatory,
+    isDraftNew: true
+  });
 
   if (nameInput) nameInput.value = '';
   if (mandatoryInput) mandatoryInput.checked = false;
 
-  renderCustomFieldsManager();
-  renderItems();
+  renderCustomFieldsManager(customFieldsDraft);
 }
 
-export async function removeCustomField(fieldId) {
-  const fields = (state.globalFields || []).filter(f => f.id !== fieldId);
-  state.globalFields = fields;
-  await dbPut('schema', { scopeId: GLOBAL_SCHEMA_ID, fields });
+export function removeCustomField(fieldId) {
+  customFieldsDraft = customFieldsDraft.filter(f => f.id !== fieldId);
+  renderCustomFieldsManager(customFieldsDraft);
+}
+
+export function cancelCustomFieldsChanges() {
+  customFieldsDraft = [];
+  closeModal('fieldsModal');
+}
+
+export async function saveCustomFieldsChanges() {
+  const seenNames = new Set();
+  for (const field of customFieldsDraft) {
+    const trimmedName = (field.name || '').trim();
+    if (!trimmedName) {
+      showToast(t('emptyFieldNameError'), 'error');
+      return;
+    }
+    const normalized = trimmedName.toLowerCase();
+    if (seenNames.has(normalized)) {
+      showToast(formatText('duplicateFieldError', { field: trimmedName }), 'error');
+      return;
+    }
+    seenNames.add(normalized);
+  }
+
+  const previousFields = state.globalFields || [];
+  const previousById = new Map(previousFields.map(f => [f.id, f]));
+
+  const nextFields = customFieldsDraft.map(({ isDraftNew, ...field }) => ({
+    ...field,
+    name: field.name.trim(),
+    mandatory: Boolean(field.mandatory)
+  }));
+
+  const removedFields = previousFields.filter(pf => !nextFields.some(nf => nf.id === pf.id));
+  const newlyAddedFields = nextFields.filter(nf => !previousById.has(nf.id));
+
+  state.globalFields = nextFields;
+  customFieldsDraft = [];
+
+  await dbPut('schema', { scopeId: GLOBAL_SCHEMA_ID, fields: nextFields });
   await syncGlobalFieldsToCloud();
-  renderCustomFieldsManager();
+
+  // Apply changes to existing items only when Save is confirmed
+  for (const item of state.items) {
+    let itemChanged = false;
+    item.customValues = item.customValues || {};
+
+    for (const rem of removedFields) {
+      if (Object.prototype.hasOwnProperty.call(item.customValues, rem.id)) {
+        delete item.customValues[rem.id];
+        itemChanged = true;
+      }
+    }
+
+    for (const added of newlyAddedFields) {
+      if (added.type === 'boolean' && item.customValues[added.id] === undefined) {
+        item.customValues[added.id] = false;
+        itemChanged = true;
+      }
+    }
+
+    if (itemChanged) {
+      item.updatedAt = Date.now();
+      await dbPut('items', item);
+      await syncDocToCloudForWarehouse(item.warehouseId, 'items', item.id, item);
+    }
+  }
+
+  if (newlyAddedFields.some(f => f.mandatory && f.type !== 'boolean') && state.items.length > 0) {
+    const firstMandatory = newlyAddedFields.find(f => f.mandatory && f.type !== 'boolean');
+    showToast(formatText('mandatoryFieldBackfillNotice', { field: firstMandatory.name }), 'info');
+  }
+
+  closeModal('fieldsModal');
   renderItems();
+  showToast(t('fieldsSavedMsg'), 'success');
 }
 
 // ==================== CLIPBOARD & BACKUP EXPORT/IMPORT ====================

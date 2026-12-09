@@ -445,8 +445,8 @@ export function renderShelvingManager() {
   }).join('');
 }
 
-export function renderCustomFieldsManager() {
-  const fields = state.globalFields || [];
+export function renderCustomFieldsManager(draftFields = null) {
+  const fields = Array.isArray(draftFields) ? draftFields : (state.globalFields || []);
   const container = document.getElementById('customFieldsList');
   if (fields.length === 0) {
     container.innerHTML = `<p class="text-xs text-slate-400 text-center py-4">${escapeHtml(t('noCustomFieldsEmptyMsg'))}</p>`;

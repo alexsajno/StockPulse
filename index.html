@@ -450,18 +450,18 @@
     </div>
   </div>
 
-  <!-- 5. Manage Global Custom Fields Modal -->
+  <!-- 5. Manage Global Custom Fields Modal (Draft add/remove until Save/OK; no X button) -->
   <div id="fieldsModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 modal-backdrop">
     <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full max-h-[88vh] flex flex-col overflow-hidden">
       <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
         <h3 class="text-base font-bold text-slate-900" data-i18n="manageFieldsTitle">Global Custom Item Fields</h3>
-        <button onclick="closeModal('fieldsModal')" class="p-1 text-slate-400 hover:text-slate-700">×</button>
       </div>
+
       <div class="p-5 overflow-y-auto space-y-4">
         <p class="text-xs text-slate-500" data-i18n="fieldsHint">Fields added here are saved at the application level and appear on all items across every list and warehouse.</p>
         <div class="space-y-2.5">
           <div class="flex gap-2">
-            <input id="newFieldName" type="text" placeholder="Field name (e.g., Expiry Date, Brand)" data-i18n-placeholder="newFieldNamePlaceholder" class="flex-1 rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:border-brand-500" />
+            <input id="newFieldName" type="text" placeholder="Field name (e.g., Expiry Date, Brand)" data-i18n-placeholder="newFieldNamePlaceholder" class="flex-1 rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:border-brand-500" onkeydown="if(event.key==='Enter'){event.preventDefault();addCustomField();}" />
             <select id="newFieldType" class="rounded-xl border border-slate-300 px-2.5 py-2 text-sm bg-white">
               <option value="text" data-i18n="fieldTypeText">Text</option>
               <option value="number" data-i18n="fieldTypeNumber">Number</option>
@@ -477,6 +477,11 @@
           </label>
         </div>
         <div id="customFieldsList" class="space-y-2"></div>
+      </div>
+
+      <div class="px-5 py-3.5 border-t border-slate-200 bg-slate-50 flex items-center justify-end gap-2">
+        <button type="button" onclick="cancelCustomFieldsChanges()" class="px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-sm font-semibold transition" data-i18n="closeBtn">Close</button>
+        <button type="button" onclick="saveCustomFieldsChanges()" class="px-5 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold shadow-sm transition" data-i18n="saveBtn">Save</button>
       </div>
     </div>
   </div>

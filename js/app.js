@@ -61,12 +61,14 @@ import {
   openFieldsModal,
   addCustomField,
   removeCustomField,
+  cancelCustomFieldsChanges,
+  saveCustomFieldsChanges,
   copyRestockList,
   copyActiveList,
   copySingleItemGrocery,
   exportJsonBackup,
   triggerImportFilePicker,
-  importJsonBackup
+  importJsonBackup,
 } from './actions.js';
 
 setMoveItemToSameListCallback(moveItemToSameWarehouseList);
@@ -115,6 +117,8 @@ Object.assign(window, {
   openFieldsModal,
   addCustomField,
   removeCustomField,
+  cancelCustomFieldsChanges,
+  saveCustomFieldsChanges,
   copyRestockList,
   copyActiveList,
   copySingleItemGrocery,
