@@ -1,0 +1,1030 @@
+import { GLOBAL_SCHEMA_ID } from './config.js';
+import {
+  state,
+  uiState,
+  uid,
+  generateAccessKey,
+  escapeHtml,
+  getActiveWarehouse,
+  ensureValidActiveView
+} from './state.js';
+import { t, formatText, setCurrentLang, applyTranslations } from './i18n.js';
+import { dbPut, dbDelete, loadInitialData } from './db.js';
+import {
+  attachWarehouseCloudSync,
+  syncDocToCloudForWarehouse,
+  deleteDocFromCloudForWarehouse,
+  syncGlobalFieldsToCloud,
+  updateWarehouseDocInCloud
+} from './firebase-sync.js';
+import {
+  renderAll,
+  renderItems,
+  renderSidebarLists,
+  renderShelvingManager,
+  renderCustomFieldsManager,
+  populateShelvingSelect,
+  updateWarehouseBadgeUI,
+  openModal,
+  closeModal,
+  toggleSidebar,
+  showToast
+} from './render.js';
+
+let warehouseNameModalMode = 'create'; // 'create' | 'rename'
+
+function syncWarehouseSubmitButtonState() {
+  const input = document.getElementById('warehouseNameInput');
+  const btn = document.getElementById('warehouseNameSubmitBtn');
+  const wrapper = document.getElementById('warehouseNameSubmitWrapper');
+  if (!input || !btn) return;
+  const isEmpty = !input.value.trim();
+  const tooltipText = isEmpty ? t('warehouseNameEmptyTooltip') : '';
+  btn.disabled = isEmpty;
+  btn.title = tooltipText;
+  if (wrapper) wrapper.title = tooltipText;
+}
+
+export function onWarehouseNameInputChanged() {
+  const errEl = document.getElementById('warehouseNameError');
+  if (errEl) {
+    errEl.textContent = '';
+    errEl.classList.add('hidden');
+  }
+  syncWarehouseSubmitButtonState();
+}
+
+// ==================== LANGUAGE & MENU ====================
+export function changeLanguage(lang) {
+  setCurrentLang(lang);
+  applyTranslations();
+  renderAll();
+}
+
+export function toggleFooterMenu(e) {
+  if (e) e.stopPropagation();
+  const menu = document.getElementById('footerMoreMenu');
+  if (menu) menu.classList.toggle('hidden');
+}
+
+export function closeFooterMenu() {
+  const menu = document.getElementById('footerMoreMenu');
+  if (menu) menu.classList.add('hidden');
+}
+
+export function copyAppUrl() {
+  navigator.clipboard.writeText(window.location.href);
+  showToast(t('appLinkCopiedMsg'), 'success');
+}
+
+// ==================== WAREHOUSE ACTIONS ====================
+export async function switchWarehouse(whId) {
+  state.activeWarehouseId = whId;
+  localStorage.setItem('sp_active_wh', whId);
+  ensureValidActiveView();
+  attachWarehouseCloudSync();
+  renderAll();
+}
+
+export function createNewWarehousePrompt() {
+  warehouseNameModalMode = 'create';
+  const titleEl = document.getElementById('warehouseNameModalTitle');
+  const input = document.getElementById('warehouseNameInput');
+  const errEl = document.getElementById('warehouseNameError');
+
+  if (titleEl) titleEl.textContent = t('newWarehouseTitle');
+  if (input) {
+    input.value = '';
+    input.placeholder = t('warehouseNamePlaceholder');
+  }
+  if (errEl) {
+    errEl.textContent = '';
+    errEl.classList.add('hidden');
+  }
+
+  syncWarehouseSubmitButtonState();
+  openModal('warehouseNameModal');
+  setTimeout(() => input?.focus(), 0);
+}
+
+// #4: Rename warehouse directly from the sidebar action bar
+export function renameCurrentWarehousePrompt() {
+  const wh = getActiveWarehouse();
+  if (!wh) return;
+
+  warehouseNameModalMode = 'rename';
+  const titleEl = document.getElementById('warehouseNameModalTitle');
+  const input = document.getElementById('warehouseNameInput');
+  const errEl = document.getElementById('warehouseNameError');
+
+  if (titleEl) titleEl.textContent = t('renameWarehouseTitle');
+  if (input) {
+    input.value = wh.name || '';
+    input.placeholder = t('warehouseNamePlaceholder');
+  }
+  if (errEl) {
+    errEl.textContent = '';
+    errEl.classList.add('hidden');
+  }
+
+  syncWarehouseSubmitButtonState();
+  openModal('warehouseNameModal');
+  setTimeout(() => {
+    input?.focus();
+    input?.select();
+  }, 0);
+}
+
+export async function submitWarehouseNameForm(event) {
+  event.preventDefault();
+
+  const input = document.getElementById('warehouseNameInput');
+  const errEl = document.getElementById('warehouseNameError');
+  const trimmedName = (input?.value || '').trim();
+
+  if (!trimmedName) {
+    syncWarehouseSubmitButtonState();
+    input?.focus();
+    return;
+  }
+
+  const normalizedName = trimmedName.toLowerCase();
+
+  if (warehouseNameModalMode === 'create') {
+    const duplicateExists = (state.warehouses || []).some(
+      w => (w.name || '').trim().toLowerCase() === normalizedName
+    );
+    if (duplicateExists) {
+      if (errEl) {
+        errEl.textContent = formatText('warehouseDuplicateError', { name: trimmedName });
+        errEl.classList.remove('hidden');
+      }
+      input?.focus();
+      return;
+    }
+
+    const whId = uid('wh');
+    const newWh = {
+      id: whId,
+      name: trimmedName,
+      accessKey: generateAccessKey(),
+      cloudSynced: false,
+      memberUids: [],
+      memberEmails: [],
+      updatedAt: Date.now()
+    };
+    const firstList = { id: uid('lst'), warehouseId: whId, name: t('defaultListName'), updatedAt: Date.now() };
+    const firstShelf = { id: uid('loc'), warehouseId: whId, name: t('defaultShelfName') };
+    await dbPut('warehouses', newWh);
+    await dbPut('lists', firstList);
+    await dbPut('locations', firstShelf);
+    state.warehouses.push(newWh);
+    state.lists.push(firstList);
+    state.locations.push(firstShelf);
+    closeModal('warehouseNameModal');
+    await switchWarehouse(whId);
+    return;
+  }
+
+  const wh = getActiveWarehouse();
+  if (!wh) {
+    closeModal('warehouseNameModal');
+    return;
+  }
+
+  if (trimmedName === wh.name) {
+    closeModal('warehouseNameModal');
+    return;
+  }
+
+  const duplicateExists = (state.warehouses || []).some(
+    w => w.id !== wh.id && (w.name || '').trim().toLowerCase() === normalizedName
+  );
+  if (duplicateExists) {
+    if (errEl) {
+      errEl.textContent = formatText('warehouseDuplicateError', { name: trimmedName });
+      errEl.classList.remove('hidden');
+    }
+    input?.focus();
+    return;
+  }
+
+  wh.name = trimmedName;
+  wh.updatedAt = Date.now();
+  await dbPut('warehouses', wh);
+  if (wh.cloudSynced) {
+    await updateWarehouseDocInCloud(wh.id, { name: wh.name, updatedAt: wh.updatedAt });
+  }
+  closeModal('warehouseNameModal');
+  renderAll();
+}
+
+// #4: Share-only Warehouse modal
+export function openWarehouseModal() {
+  const wh = getActiveWarehouse();
+  if (!wh) return;
+  document.getElementById('whAccessKeyInput').value = `${wh.id}::${wh.accessKey}`;
+  updateWarehouseBadgeUI();
+  openModal('warehouseModal');
+}
+
+export async function regenerateWarehouseKey() {
+  const wh = getActiveWarehouse();
+  if (!wh) return;
+  wh.accessKey = generateAccessKey();
+  wh.updatedAt = Date.now();
+  await dbPut('warehouses', wh);
+  document.getElementById('whAccessKeyInput').value = `${wh.id}::${wh.accessKey}`;
+  if (wh.cloudSynced) {
+    await updateWarehouseDocInCloud(wh.id, { accessKey: wh.accessKey, updatedAt: wh.updatedAt });
+  }
+  showToast(t('newKeyGeneratedMsg'), 'success');
+}
+
+export function copyInviteCode() {
+  const val = document.getElementById('whAccessKeyInput').value;
+  navigator.clipboard.writeText(val);
+  showToast(t('inviteCopiedMsg'), 'success');
+}
+
+export async function deleteCurrentWarehouse() {
+  if (state.warehouses.length <= 1) return;
+  const wh = getActiveWarehouse();
+  if (!wh || !confirm(formatText('deleteWarehouseConfirm', { warehouse: wh.name }))) return;
+  state.warehouses = state.warehouses.filter(w => w.id !== wh.id);
+  await dbDelete('warehouses', wh.id);
+  await switchWarehouse(state.warehouses[0].id);
+  closeModal('warehouseModal');
+}
+
+export function openJoinWarehouseModal() {
+  openModal('joinWarehouseModal');
+}
+
+export function openCloudModal() {
+  openModal('cloudModal');
+}
+
+export function copyFirestoreRules() {
+  const rules = document.getElementById('firestoreRulesCode').textContent;
+  navigator.clipboard.writeText(rules);
+  showToast(t('firestoreRulesCopiedMsg'), 'success');
+}
+
+// ==================== LISTS & NAVIGATION ====================
+export function selectView(view) {
+  state.activeView = view;
+  toggleSidebar(false);
+  renderAll();
+}
+
+export function openListModal(listId = null) {
+  const existing = listId ? state.lists.find(l => l.id === listId) : null;
+  document.getElementById('listModalTitle').textContent = existing ? t('renameListTitle') : t('addList');
+  document.getElementById('editListId').value = existing ? existing.id : '';
+  document.getElementById('listNameInput').value = existing ? existing.name : '';
+  openModal('listModal');
+}
+
+export async function saveListForm() {
+  const name = document.getElementById('listNameInput').value.trim();
+  if (!name) return;
+  const editId = document.getElementById('editListId').value;
+
+  if (editId) {
+    const lst = state.lists.find(l => l.id === editId);
+    if (lst) {
+      lst.name = name;
+      lst.updatedAt = Date.now();
+      await dbPut('lists', lst);
+      await syncDocToCloudForWarehouse(lst.warehouseId, 'lists', lst.id, lst);
+    }
+  } else {
+    const newList = {
+      id: uid('lst'),
+      warehouseId: state.activeWarehouseId,
+      name,
+      updatedAt: Date.now()
+    };
+    state.lists.push(newList);
+    await dbPut('lists', newList);
+    await syncDocToCloudForWarehouse(newList.warehouseId, 'lists', newList.id, newList);
+    state.activeView = newList.id;
+  }
+
+  closeModal('listModal');
+  renderAll();
+}
+
+export async function deleteList(listId) {
+  if (!confirm(t('deleteListConfirm'))) return;
+  const toRemove = state.items.filter(i => i.listId === listId);
+  for (const it of toRemove) {
+    await dbDelete('items', it.id);
+    await deleteDocFromCloudForWarehouse(it.warehouseId, 'items', it.id);
+  }
+  state.items = state.items.filter(i => i.listId !== listId);
+  state.lists = state.lists.filter(l => l.id !== listId);
+  await dbDelete('lists', listId);
+  await deleteDocFromCloudForWarehouse(state.activeWarehouseId, 'lists', listId);
+  ensureValidActiveView();
+  renderAll();
+}
+
+// ==================== ITEM CRUD & DRAG/MOVE ====================
+export async function moveItemToSameWarehouseList(itemId, targetListId) {
+  const item = state.items.find(i => i.id === itemId);
+  const targetList = state.lists.find(l => l.id === targetListId);
+  if (!item || !targetList || item.listId === targetListId) return;
+  item.listId = targetListId;
+  item.updatedAt = Date.now();
+  await dbPut('items', item);
+  await syncDocToCloudForWarehouse(item.warehouseId, 'items', item.id, item);
+  renderAll();
+  showToast(formatText('movedItemToListMsg', { item: item.name, list: targetList.name }), 'success');
+}
+
+export async function adjustItemQty(itemId, delta) {
+  const item = state.items.find(i => i.id === itemId);
+  if (!item) return;
+  const next = Math.max(0, Math.round((Number(item.quantity) + delta) * 1000) / 1000);
+  item.quantity = next;
+  item.updatedAt = Date.now();
+  await dbPut('items', item);
+  await syncDocToCloudForWarehouse(item.warehouseId, 'items', item.id, item);
+  renderSidebarLists();
+  renderItems();
+}
+
+export function openItemModal(itemId = null) {
+  const whId = state.activeWarehouseId;
+  const whLists = state.lists.filter(l => l.warehouseId === whId);
+  const existing = itemId ? state.items.find(i => i.id === itemId) : null;
+
+  const targetListId = existing
+    ? existing.listId
+    : (state.activeView !== 'all' && state.activeView !== 'alerts' ? state.activeView : (whLists[0]?.id || ''));
+
+  document.getElementById('itemModalTitle').textContent = existing ? t('editItemTitle') : t('addItem');
+  document.getElementById('itemId').value = existing ? existing.id : '';
+  document.getElementById('itemListId').value = targetListId;
+  document.getElementById('itemName').value = existing ? existing.name : '';
+
+  const shelfSelect = document.getElementById('itemLocation');
+  populateShelvingSelect(shelfSelect, whId, existing ? (existing.location || '') : '');
+
+  document.getElementById('itemDesc').value = existing ? (existing.description || '') : '';
+  document.getElementById('itemQty').value = existing ? existing.quantity : 1;
+  document.getElementById('itemUnit').value = existing ? (existing.unit || 'pcs') : 'pcs';
+  document.getElementById('itemMinQty').value = existing ? existing.minQuantity : 0;
+
+  uiState.currentItemPhotoBase64 = existing ? (existing.photo || null) : null;
+  const previewBox = document.getElementById('itemPhotoPreviewBox');
+  if (uiState.currentItemPhotoBase64) {
+    document.getElementById('itemPhotoPreview').src = uiState.currentItemPhotoBase64;
+    previewBox.classList.remove('hidden');
+  } else {
+    previewBox.classList.add('hidden');
+  }
+  document.getElementById('itemPhotoInput').value = '';
+
+  const schema = state.globalFields || [];
+  const customContainer = document.getElementById('itemCustomFieldsContainer');
+  customContainer.innerHTML = schema.map(f => {
+    const val = existing && existing.customValues ? (existing.customValues[f.id] ?? '') : '';
+    return `
+      <div>
+        <label class="block text-xs font-semibold text-slate-700 mb-1">${escapeHtml(f.name)}</label>
+        <input type="${escapeHtml(f.type || 'text')}" data-custom-field-id="${escapeHtml(f.id)}" value="${escapeHtml(val)}" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:border-brand-500" />
+      </div>
+    `;
+  }).join('');
+
+  openModal('itemModal');
+}
+
+export function handlePhotoUpload(e) {
+  const file = e.target.files && e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = (ev) => {
+    const img = new Image();
+    img.onload = () => {
+      const maxDim = 640;
+      let w = img.width;
+      let h = img.height;
+      if (w > maxDim || h > maxDim) {
+        if (w > h) { h = Math.round(h * maxDim / w); w = maxDim; }
+        else { w = Math.round(w * maxDim / h); h = maxDim; }
+      }
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(img, 0, 0, w, h);
+      uiState.currentItemPhotoBase64 = canvas.toDataURL('image/webp', 0.72);
+      document.getElementById('itemPhotoPreview').src = uiState.currentItemPhotoBase64;
+      document.getElementById('itemPhotoPreviewBox').classList.remove('hidden');
+    };
+    img.src = ev.target.result;
+  };
+  reader.readAsDataURL(file);
+}
+
+export function clearItemPhoto() {
+  uiState.currentItemPhotoBase64 = null;
+  document.getElementById('itemPhotoPreviewBox').classList.add('hidden');
+  document.getElementById('itemPhotoInput').value = '';
+}
+
+export async function saveItemForm(e) {
+  e.preventDefault();
+  const whId = state.activeWarehouseId;
+  const existingId = document.getElementById('itemId').value;
+  const shelfSelect = document.getElementById('itemLocation');
+  const locName = shelfSelect.disabled ? '' : (shelfSelect.value || '').trim();
+
+  let listId = document.getElementById('itemListId').value;
+  if (!listId) {
+    const whLists = state.lists.filter(l => l.warehouseId === whId);
+    listId = whLists[0]?.id || '';
+  }
+
+  const customValues = {};
+  document.querySelectorAll('[data-custom-field-id]').forEach(inp => {
+    const fid = inp.getAttribute('data-custom-field-id');
+    if (inp.value !== '') customValues[fid] = inp.value;
+  });
+
+  const itemObj = {
+    id: existingId || uid('itm'),
+    warehouseId: whId,
+    listId,
+    name: document.getElementById('itemName').value.trim(),
+    description: document.getElementById('itemDesc').value.trim(),
+    quantity: Number(document.getElementById('itemQty').value) || 0,
+    unit: document.getElementById('itemUnit').value || 'pcs',
+    minQuantity: Number(document.getElementById('itemMinQty').value) || 0,
+    location: locName,
+    photo: uiState.currentItemPhotoBase64,
+    customValues,
+    updatedAt: Date.now()
+  };
+
+  await dbPut('items', itemObj);
+  const idx = state.items.findIndex(i => i.id === itemObj.id);
+  if (idx >= 0) state.items[idx] = itemObj;
+  else state.items.push(itemObj);
+
+  await syncDocToCloudForWarehouse(whId, 'items', itemObj.id, itemObj);
+  closeModal('itemModal');
+  renderAll();
+  showToast(existingId ? t('itemUpdatedMsg') : t('itemAddedMsg'), 'success');
+}
+
+export async function duplicateItem(itemId) {
+  const orig = state.items.find(i => i.id === itemId);
+  if (!orig) return;
+  const copy = {
+    ...JSON.parse(JSON.stringify(orig)),
+    id: uid('itm'),
+    name: formatText('copiedItemName', { name: orig.name }),
+    updatedAt: Date.now()
+  };
+  await dbPut('items', copy);
+  state.items.push(copy);
+  await syncDocToCloudForWarehouse(copy.warehouseId, 'items', copy.id, copy);
+  renderAll();
+  showToast(t('itemDuplicatedMsg'), 'success');
+}
+
+export function openMoveModal(itemId) {
+  const item = state.items.find(i => i.id === itemId);
+  if (!item) return;
+  uiState.movingItemId = itemId;
+
+  const sourceList = state.lists.find(l => l.id === item.listId);
+  const sourceListName = sourceList ? sourceList.name : t('defaultListFallbackName');
+  document.getElementById('moveModalTitle').textContent = formatText('moveItemModalTitle', { list: sourceListName });
+  document.getElementById('moveItemName').textContent = item.name;
+
+  const whSel = document.getElementById('moveTargetWarehouseSelect');
+  whSel.innerHTML = state.warehouses.map(w =>
+    `<option value="${escapeHtml(w.id)}" ${w.id === item.warehouseId ? 'selected' : ''}>${escapeHtml(w.name)}</option>`
+  ).join('');
+
+  populateMoveListsAndShelves(item.warehouseId, item.listId, item.location || '');
+  openModal('moveModal');
+}
+
+function populateMoveListsAndShelves(targetWhId, preferredListId = '', preferredShelfName = '') {
+  const targetLists = state.lists.filter(l => l.warehouseId === targetWhId);
+  const listSel = document.getElementById('moveTargetListSelect');
+  listSel.innerHTML = targetLists.map(l =>
+    `<option value="${escapeHtml(l.id)}">${escapeHtml(l.name)}</option>`
+  ).join('');
+  if (preferredListId && targetLists.some(l => l.id === preferredListId)) {
+    listSel.value = preferredListId;
+  } else if (targetLists.length > 0) {
+    listSel.value = targetLists[0].id;
+  }
+
+  const shelfSel = document.getElementById('moveTargetShelvingSelect');
+  populateShelvingSelect(shelfSel, targetWhId, preferredShelfName);
+}
+
+export function onMoveWarehouseChanged() {
+  const item = state.items.find(i => i.id === uiState.movingItemId);
+  const targetWhId = document.getElementById('moveTargetWarehouseSelect').value;
+  populateMoveListsAndShelves(targetWhId, '', item ? (item.location || '') : '');
+}
+
+export async function confirmMoveItem() {
+  const item = state.items.find(i => i.id === uiState.movingItemId);
+  if (!item) {
+    closeModal('moveModal');
+    return;
+  }
+
+  const oldWhId = item.warehouseId;
+  const targetWhId = document.getElementById('moveTargetWarehouseSelect').value;
+  let targetListId = document.getElementById('moveTargetListSelect').value;
+  const shelfSel = document.getElementById('moveTargetShelvingSelect');
+  const targetShelf = shelfSel.disabled ? '' : (shelfSel.value || '');
+
+  if (!targetListId) {
+    const newList = { id: uid('lst'), warehouseId: targetWhId, name: t('defaultListName'), updatedAt: Date.now() };
+    state.lists.push(newList);
+    await dbPut('lists', newList);
+    targetListId = newList.id;
+  }
+
+  if (oldWhId !== targetWhId) {
+    await deleteDocFromCloudForWarehouse(oldWhId, 'items', item.id);
+    item.warehouseId = targetWhId;
+  }
+
+  item.listId = targetListId;
+  item.location = targetShelf;
+  item.updatedAt = Date.now();
+
+  await dbPut('items', item);
+  await syncDocToCloudForWarehouse(targetWhId, 'items', item.id, item);
+
+  if (oldWhId !== targetWhId) {
+    state.activeWarehouseId = targetWhId;
+    localStorage.setItem('sp_active_wh', targetWhId);
+    state.activeView = targetListId;
+    attachWarehouseCloudSync();
+  }
+
+  closeModal('moveModal');
+  renderAll();
+  showToast(t('itemMovedMsg'), 'success');
+}
+
+// #2: Delete item with immediate UI & DB update + 5-second Undo toast
+export async function deleteItemWithUndo(itemId) {
+  const idx = state.items.findIndex(i => i.id === itemId);
+  if (idx < 0) return;
+
+  const deletedItem = { ...state.items[idx] };
+  uiState.lastDeletedItem = deletedItem;
+  state.items.splice(idx, 1);
+
+  renderAll();
+
+  try {
+    await dbDelete('items', itemId);
+    await deleteDocFromCloudForWarehouse(deletedItem.warehouseId, 'items', itemId);
+  } catch (err) {
+    console.error('Failed to persist item deletion:', err);
+  }
+
+  clearTimeout(uiState.undoTimer);
+  const container = document.getElementById('toastContainer');
+  if (!container) return;
+
+  const toast = document.createElement('div');
+  toast.className = 'pointer-events-auto bg-slate-900 text-white px-4 py-3 rounded-xl shadow-xl flex items-center justify-between gap-4 text-sm';
+  toast.innerHTML = `
+    <span>${escapeHtml(t('itemDeletedMsg'))}: <strong>${escapeHtml(deletedItem.name)}</strong></span>
+    <button type="button" id="undoDeleteBtn" class="px-3 py-1 rounded-lg bg-brand-500 hover:bg-brand-400 text-white font-bold text-xs">${escapeHtml(t('undoBtn'))}</button>
+  `;
+  container.innerHTML = '';
+  container.appendChild(toast);
+
+  const undoBtn = toast.querySelector('#undoDeleteBtn');
+  if (undoBtn) {
+    undoBtn.onclick = async () => {
+      if (!uiState.lastDeletedItem) return;
+      const restored = uiState.lastDeletedItem;
+      uiState.lastDeletedItem = null;
+      state.items.push(restored);
+      await dbPut('items', restored);
+      await syncDocToCloudForWarehouse(restored.warehouseId, 'items', restored.id, restored);
+      toast.remove();
+      renderAll();
+    };
+  }
+
+  uiState.undoTimer = setTimeout(() => {
+    uiState.lastDeletedItem = null;
+    toast.remove();
+  }, 5000);
+}
+
+export function openLightbox(itemId) {
+  const item = state.items.find(i => i.id === itemId);
+  if (!item || !item.photo) return;
+  document.getElementById('lightboxImg').src = item.photo;
+  document.getElementById('lightboxCaption').textContent = item.name;
+  openModal('lightboxModal');
+}
+
+// ==================== SHELVING LOCATIONS MANAGER (#1 Combobox sort) ====================
+export function openShelvingModal() {
+  const whId = state.activeWarehouseId;
+  state.shelfSortDir = 'nameAsc';
+  localStorage.setItem('sp_shelf_sort', 'nameAsc');
+
+  uiState.shelvingDraft = state.locations
+    .filter(l => l.warehouseId === whId)
+    .map(l => ({
+      id: l.id,
+      warehouseId: l.warehouseId,
+      name: l.name,
+      originalName: l.name,
+      isNew: false
+    }));
+
+  const inp = document.getElementById('newShelfInput');
+  if (inp) inp.value = '';
+  onNewShelfInputChanged();
+  renderShelvingManager();
+  openModal('shelvingModal');
+}
+
+export function onNewShelfInputChanged() {
+  const inp = document.getElementById('newShelfInput');
+  const btn = document.getElementById('addShelfBtn');
+  if (!inp || !btn) return;
+  btn.disabled = inp.value.trim().length === 0;
+}
+
+// #1: Direct selection from sort combobox
+export function onShelfSortChanged(val) {
+  state.shelfSortDir = val || 'nameAsc';
+  localStorage.setItem('sp_shelf_sort', state.shelfSortDir);
+  renderShelvingManager();
+}
+
+export function addShelfPreset() {
+  const inp = document.getElementById('newShelfInput');
+  const name = inp.value.trim();
+  const whId = state.activeWarehouseId;
+  if (!name) return;
+
+  if (uiState.shelvingDraft.some(l => l.name.trim().toLowerCase() === name.toLowerCase())) {
+    showToast(t('shelfExistsMsg'), 'info');
+    return;
+  }
+
+  uiState.shelvingDraft.push({
+    id: uid('loc'),
+    warehouseId: whId,
+    name,
+    originalName: undefined,
+    isNew: true
+  });
+
+  inp.value = '';
+  onNewShelfInputChanged();
+  renderShelvingManager();
+}
+
+export function renameShelfDraft(locId, newName) {
+  const loc = uiState.shelvingDraft.find(l => l.id === locId);
+  if (!loc) return;
+  loc.name = newName;
+}
+
+export function deleteShelfDraft(locId) {
+  const loc = uiState.shelvingDraft.find(l => l.id === locId);
+  if (!loc) return;
+  const matchName = loc.originalName !== undefined ? loc.originalName : loc.name;
+  const itemsOnShelf = state.items.filter(i => i.warehouseId === loc.warehouseId && i.location === matchName);
+  if (itemsOnShelf.length > 0) {
+    showToast(formatText('shelfInUseError', { shelf: loc.name, count: itemsOnShelf.length }), 'error');
+    return;
+  }
+  uiState.shelvingDraft = uiState.shelvingDraft.filter(l => l.id !== locId);
+  renderShelvingManager();
+}
+
+export function cancelShelvingChanges() {
+  uiState.shelvingDraft = [];
+  closeModal('shelvingModal');
+}
+
+export async function saveShelvingChanges() {
+  const whId = state.activeWarehouseId;
+  const sanitized = [];
+  const seen = new Set();
+
+  for (const draft of uiState.shelvingDraft) {
+    const trimmed = (draft.name || '').trim();
+    if (!trimmed) {
+      showToast(t('emptyShelfNameError'), 'error');
+      return;
+    }
+    const lower = trimmed.toLowerCase();
+    if (seen.has(lower)) {
+      showToast(formatText('duplicateShelfError', { shelf: trimmed }), 'error');
+      return;
+    }
+    seen.add(lower);
+    sanitized.push({ ...draft, name: trimmed });
+  }
+
+  const existingWhLocs = state.locations.filter(l => l.warehouseId === whId);
+  const keptIds = new Set(sanitized.map(d => d.id));
+
+  for (const oldLoc of existingWhLocs) {
+    if (!keptIds.has(oldLoc.id)) {
+      await dbDelete('locations', oldLoc.id);
+      await deleteDocFromCloudForWarehouse(whId, 'locations', oldLoc.id);
+    }
+  }
+
+  const newWhLocs = [];
+  for (const d of sanitized) {
+    const locRecord = { id: d.id, warehouseId: whId, name: d.name };
+    newWhLocs.push(locRecord);
+    await dbPut('locations', locRecord);
+    await syncDocToCloudForWarehouse(whId, 'locations', locRecord.id, locRecord);
+
+    if (d.originalName !== undefined && d.originalName !== d.name) {
+      const affected = state.items.filter(i => i.warehouseId === whId && i.location === d.originalName);
+      for (const it of affected) {
+        it.location = d.name;
+        it.updatedAt = Date.now();
+        await dbPut('items', it);
+        await syncDocToCloudForWarehouse(whId, 'items', it.id, it);
+      }
+    }
+  }
+
+  state.locations = [
+    ...state.locations.filter(l => l.warehouseId !== whId),
+    ...newWhLocs
+  ];
+  uiState.shelvingDraft = [];
+  closeModal('shelvingModal');
+  renderAll();
+  showToast(t('shelvingSavedMsg'), 'success');
+}
+
+// ==================== CUSTOM FIELDS ====================
+export function openFieldsModal() {
+  renderCustomFieldsManager();
+  openModal('fieldsModal');
+}
+
+export async function addCustomField() {
+  const name = document.getElementById('newFieldName').value.trim();
+  const type = document.getElementById('newFieldType').value;
+  if (!name) return;
+  const fields = state.globalFields || [];
+  fields.push({ id: uid('fld'), name, type });
+  state.globalFields = fields;
+  await dbPut('schema', { scopeId: GLOBAL_SCHEMA_ID, fields });
+  await syncGlobalFieldsToCloud();
+  document.getElementById('newFieldName').value = '';
+  renderCustomFieldsManager();
+  renderItems();
+}
+
+export async function removeCustomField(fieldId) {
+  const fields = (state.globalFields || []).filter(f => f.id !== fieldId);
+  state.globalFields = fields;
+  await dbPut('schema', { scopeId: GLOBAL_SCHEMA_ID, fields });
+  await syncGlobalFieldsToCloud();
+  renderCustomFieldsManager();
+  renderItems();
+}
+
+// ==================== CLIPBOARD & BACKUP EXPORT/IMPORT ====================
+function formatClipboardItemLine(item) {
+  const listObj = state.lists.find(l => l.id === item.listId);
+  const listTag = listObj ? ` [${listObj.name}]` : '';
+  const unit = item.unit || 'pcs';
+  return `${item.name} ${item.quantity} ${unit} (${t('minLabel')}: ${item.minQuantity} ${unit})${listTag}`;
+}
+
+export function copyRestockList() {
+  const wh = getActiveWarehouse();
+  if (!wh) return;
+  const lowItems = state.items.filter(i => i.warehouseId === wh.id && Number(i.quantity) <= Number(i.minQuantity));
+  if (lowItems.length === 0) {
+    showToast(t('noLowStockMsg'), 'info');
+    return;
+  }
+  const lines = lowItems.map(formatClipboardItemLine);
+  navigator.clipboard.writeText(lines.join('\n'));
+  showToast(t('copiedRestockMsg'), 'success');
+}
+
+export function copyActiveList() {
+  const wh = getActiveWarehouse();
+  if (!wh) return;
+  let items = state.items.filter(i => i.warehouseId === wh.id);
+
+  if (state.activeView === 'alerts') {
+    items = items.filter(i => Number(i.quantity) <= Number(i.minQuantity));
+  } else if (state.activeView !== 'all') {
+    items = items.filter(i => i.listId === state.activeView);
+  }
+
+  if (items.length === 0) {
+    showToast(t('noListItemsMsg'), 'info');
+    return;
+  }
+  const lines = items.map(formatClipboardItemLine);
+  navigator.clipboard.writeText(lines.join('\n'));
+  showToast(t('copiedListMsg'), 'success');
+}
+
+export function copySingleItemGrocery(itemId) {
+  const item = state.items.find(i => i.id === itemId);
+  if (!item) return;
+  navigator.clipboard.writeText(formatClipboardItemLine(item));
+  showToast(t('copiedItemMsg'), 'success');
+}
+
+export function exportJsonBackup() {
+  const wh = getActiveWarehouse();
+  if (!wh) return;
+  const whId = wh.id;
+  const payload = {
+    exportedAt: new Date().toISOString(),
+    app: 'StockPulse',
+    warehouse: wh,
+    lists: state.lists.filter(l => l.warehouseId === whId),
+    items: state.items.filter(i => i.warehouseId === whId),
+    locations: state.locations.filter(l => l.warehouseId === whId),
+    globalFields: state.globalFields || []
+  };
+  const safeName = (wh.name || 'Warehouse').replace(/[^a-zA-Z0-9_-]+/g, '_');
+  const dateStr = new Date().toISOString().slice(0, 10);
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+  triggerDownload(blob, `StockPulse-${safeName}-${dateStr}.json`);
+  showToast(t('warehouseExportedMsg'), 'success');
+}
+
+export async function triggerImportFilePicker() {
+  if (window.showOpenFilePicker) {
+    try {
+      const [fileHandle] = await window.showOpenFilePicker({
+        multiple: false,
+        excludeAcceptAllOption: true,
+        types: [
+          {
+            description: 'JSON Files',
+            accept: { 'application/json': ['.json'] }
+          }
+        ]
+      });
+      if (fileHandle) {
+        const file = await fileHandle.getFile();
+        await processImportedJsonFile(file);
+      }
+      return;
+    } catch (err) {
+      if (err && err.name === 'AbortError') return;
+    }
+  }
+
+  const inp = document.getElementById('directImportFileInput');
+  if (inp) {
+    inp.value = '';
+    inp.click();
+  }
+}
+
+export function importJsonBackup(e) {
+  const file = e.target.files && e.target.files[0];
+  if (!file) return;
+  processImportedJsonFile(file);
+}
+
+function processImportedJsonFile(file) {
+  const reader = new FileReader();
+  reader.onload = async (ev) => {
+    try {
+      const data = JSON.parse(ev.target.result);
+      if (!data.warehouse || !Array.isArray(data.items) || !data.warehouse.name || !data.warehouse.name.trim()) {
+        showToast(t('invalidWarehouseFileError'), 'error');
+        return;
+      }
+
+      const importedName = data.warehouse.name.trim();
+      const existingWh = state.warehouses.find(
+        w => (w.name || '').trim().toLowerCase() === importedName.toLowerCase()
+      );
+
+      if (existingWh && !confirm(formatText('importConfirmWarning', { warehouse: importedName }))) {
+        return;
+      }
+
+      const isOverride = Boolean(existingWh);
+      const targetWhId = isOverride ? existingWh.id : uid('wh');
+
+      if (isOverride) {
+        const oldLists = state.lists.filter(l => l.warehouseId === targetWhId);
+        const oldItems = state.items.filter(i => i.warehouseId === targetWhId);
+        const oldLocs = state.locations.filter(l => l.warehouseId === targetWhId);
+
+        for (const l of oldLists) {
+          await dbDelete('lists', l.id);
+          await deleteDocFromCloudForWarehouse(targetWhId, 'lists', l.id);
+        }
+        for (const it of oldItems) {
+          await dbDelete('items', it.id);
+          await deleteDocFromCloudForWarehouse(targetWhId, 'items', it.id);
+        }
+        for (const loc of oldLocs) {
+          await dbDelete('locations', loc.id);
+          await deleteDocFromCloudForWarehouse(targetWhId, 'locations', loc.id);
+        }
+      }
+
+      const wh = isOverride
+        ? {
+            ...existingWh,
+            ...data.warehouse,
+            id: targetWhId,
+            name: importedName,
+            cloudSynced: Boolean(existingWh.cloudSynced),
+            updatedAt: Date.now()
+          }
+        : {
+            ...data.warehouse,
+            id: targetWhId,
+            name: importedName,
+            accessKey: data.warehouse.accessKey || generateAccessKey(),
+            cloudSynced: false,
+            memberUids: [],
+            memberEmails: [],
+            updatedAt: Date.now()
+          };
+      await dbPut('warehouses', wh);
+
+      for (const l of (data.lists || [])) {
+        await dbPut('lists', { ...l, id: isOverride && l.id ? l.id : uid('lst'), warehouseId: targetWhId });
+      }
+      for (const it of (data.items || [])) {
+        await dbPut('items', { ...it, id: isOverride && it.id ? it.id : uid('itm'), warehouseId: targetWhId });
+      }
+      for (const loc of (data.locations || [])) {
+        await dbPut('locations', { ...loc, id: isOverride && loc.id ? loc.id : uid('loc'), warehouseId: targetWhId });
+      }
+
+      const importedFields = data.globalFields || data.customFields;
+      if (Array.isArray(importedFields)) {
+        const existingMap = new Map((state.globalFields || []).map(f => [f.id, f]));
+        importedFields.forEach(f => {
+          if (f && f.name) {
+            existingMap.set(f.id || uid('fld'), { id: f.id || uid('fld'), name: f.name, type: f.type || 'text' });
+          }
+        });
+        state.globalFields = Array.from(existingMap.values());
+        await dbPut('schema', { scopeId: GLOBAL_SCHEMA_ID, fields: state.globalFields });
+        await syncGlobalFieldsToCloud();
+      }
+
+      await loadInitialData();
+      await switchWarehouse(targetWhId);
+      showToast(
+        isOverride
+          ? formatText('warehouseOverriddenMsg', { warehouse: importedName })
+          : formatText('warehouseImportedAddedMsg', { warehouse: importedName }),
+        'success'
+      );
+    } catch (err) {
+      showToast(formatText('importFailedError', { error: err.message }), 'error');
+    }
+  };
+  reader.readAsText(file);
+}
+
+function triggerDownload(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
+}

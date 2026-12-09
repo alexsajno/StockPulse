@@ -1,0 +1,616 @@
+import {
+  state,
+  uiState,
+  escapeHtml,
+  getActiveWarehouse,
+  getSortedWarehouseLocations
+} from './state.js';
+import { t, formatText, applyTranslations } from './i18n.js';
+
+let onMoveItemToSameListCallback = null;
+
+export function setMoveItemToSameListCallback(fn) {
+  onMoveItemToSameListCallback = fn;
+}
+
+export function checkEnvironmentWarnings() {
+  const proto = window.location.protocol;
+  const host = window.location.hostname;
+  const banner = document.getElementById('environmentBanner');
+  const text = document.getElementById('environmentBannerText');
+
+  if (proto === 'file:' || proto === 'content:') {
+    text.innerHTML = t('envLocalFileWarning');
+    banner.classList.remove('hidden');
+  } else if (host.includes('googleusercontent.com') || host.includes('webcontainer')) {
+    text.innerHTML = t('envSandboxWarning');
+    banner.classList.remove('hidden');
+  }
+}
+
+export function updateAuthUI() {
+  const user = state.currentUser;
+  const dot = document.getElementById('cloudDot');
+  const statusLabel = document.getElementById('cloudStatusLabel');
+  const headerLoginLabel = document.getElementById('headerLoginLabel');
+  const headerAvatar = document.getElementById('headerUserAvatar');
+
+  const pill = document.getElementById('authStatusPill');
+  const signedOutPanel = document.getElementById('signedOutPanel');
+  const signedInPanel = document.getElementById('signedInPanel');
+
+  if (user) {
+    dot.className = 'w-2 h-2 rounded-full bg-emerald-400 inline-block shrink-0';
+    statusLabel.textContent = t('connectedToCloud');
+    if (headerLoginLabel) {
+      headerLoginLabel.textContent = user.displayName || user.email || t('loginBtn');
+    }
+    if (headerAvatar) {
+      if (user.photoURL) {
+        headerAvatar.innerHTML = `<img src="${escapeHtml(user.photoURL)}" class="w-4 h-4 rounded-full object-cover" />`;
+      } else {
+        headerAvatar.textContent = (user.email || 'U')[0].toUpperCase();
+      }
+    }
+
+    pill.textContent = t('signedInBadge');
+    pill.className = 'px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800';
+    signedOutPanel.classList.add('hidden');
+    signedInPanel.classList.remove('hidden');
+    document.getElementById('signedInName').textContent = user.displayName || t('defaultMemberName');
+    document.getElementById('signedInEmail').textContent = user.email || user.uid;
+  } else {
+    dot.className = 'w-2 h-2 rounded-full bg-amber-400 inline-block shrink-0';
+    statusLabel.textContent = t('localOfflineMode');
+    if (headerLoginLabel) headerLoginLabel.textContent = t('loginBtn');
+    if (headerAvatar) {
+      headerAvatar.innerHTML = `<svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/></svg>`;
+    }
+
+    pill.textContent = t('notSignedIn');
+    pill.className = 'px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-200 text-slate-700';
+    signedOutPanel.classList.remove('hidden');
+    signedInPanel.classList.add('hidden');
+  }
+  updateWarehouseBadgeUI();
+}
+
+export function updateWarehouseBadgeUI() {
+  const wh = getActiveWarehouse();
+  if (!wh) return;
+  const badge = document.getElementById('warehouseSyncBadge');
+  const modalBadge = document.getElementById('whModalCloudBadge');
+  const membersText = document.getElementById('whModalMembersText');
+
+  if (wh.cloudSynced) {
+    badge.textContent = t('cloudSharedBadge');
+    badge.className = 'text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-semibold';
+    if (modalBadge) {
+      modalBadge.textContent = t('syncedAndSharedBadge');
+      modalBadge.className = 'text-xs font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800';
+    }
+  } else {
+    badge.textContent = t('localOnlyBadge');
+    badge.className = 'text-[10px] px-1.5 py-0.5 rounded bg-slate-700 text-slate-300 font-medium';
+    if (modalBadge) {
+      modalBadge.textContent = t('notSyncedYetBadge');
+      modalBadge.className = 'text-xs font-semibold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800';
+    }
+  }
+
+  if (membersText) {
+    const count = (wh.memberUids || []).length;
+    const emails = (wh.memberEmails || []).join(', ');
+    membersText.textContent = count > 0
+      ? formatText('sharedMembersText', {
+          count,
+          members: emails || t('authenticatedUsersLabel')
+        })
+      : t('syncPromptMembersText');
+  }
+}
+
+export function renderAll() {
+  renderWarehouseSelector();
+  renderSidebarLists();
+  renderLocationFilterDropdown();
+  renderHeaderInfo();
+  renderItems();
+}
+
+export function renderWarehouseSelector() {
+  const sel = document.getElementById('warehouseSelect');
+  sel.innerHTML = state.warehouses.map(w =>
+    `<option value="${escapeHtml(w.id)}" ${w.id === state.activeWarehouseId ? 'selected' : ''}>${escapeHtml(w.name)}</option>`
+  ).join('');
+
+  const isLastWarehouse = state.warehouses.length <= 1;
+  const delBtn = document.getElementById('deleteWarehouseBtn');
+  const delWrap = document.getElementById('deleteWarehouseWrapper');
+  if (delBtn) {
+    delBtn.disabled = isLastWarehouse;
+  }
+  if (delWrap) {
+    delWrap.title = isLastWarehouse ? t('deleteWarehouseDisabledTooltip') : t('deleteWarehouseBtn');
+  }
+
+  updateWarehouseBadgeUI();
+}
+
+export function renderSidebarLists() {
+  const whId = state.activeWarehouseId;
+  const whLists = state.lists.filter(l => l.warehouseId === whId);
+  const whItems = state.items.filter(i => i.warehouseId === whId);
+  const lowItems = whItems.filter(i => Number(i.quantity) <= Number(i.minQuantity));
+
+  document.getElementById('globalAlertCount').textContent = lowItems.length;
+  document.getElementById('globalItemCount').textContent = whItems.length;
+
+  const alertBtn = document.getElementById('navAllAlerts');
+  const allBtn = document.getElementById('navAllItems');
+  alertBtn.className = `w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition ${state.activeView === 'alerts' ? 'bg-brand-600 text-white shadow-sm' : 'text-slate-300 hover:bg-slate-800 hover:text-white'}`;
+  allBtn.className = `w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition ${state.activeView === 'all' ? 'bg-brand-600 text-white shadow-sm' : 'text-slate-300 hover:bg-slate-800 hover:text-white'}`;
+
+  const container = document.getElementById('listsContainer');
+  container.innerHTML = whLists.map(lst => {
+    const listItems = whItems.filter(i => i.listId === lst.id);
+    const listAlerts = listItems.filter(i => Number(i.quantity) <= Number(i.minQuantity)).length;
+    const isActive = state.activeView === lst.id;
+
+    return `
+      <div data-drop-list-id="${escapeHtml(lst.id)}" class="sidebar-list-drop group flex items-center justify-between rounded-xl px-3 py-2 text-sm font-medium cursor-pointer transition ${isActive ? 'bg-brand-600 text-white' : 'text-slate-300 hover:bg-slate-800 hover:text-white'}" onclick="selectView('${escapeHtml(lst.id)}')">
+        <span class="truncate flex-1">${escapeHtml(lst.name)}</span>
+        <div class="flex items-center gap-1.5 ms-2">
+          ${listAlerts > 0 ? `<span class="px-1.5 py-0.2 text-[10px] font-bold rounded-full ${isActive ? 'bg-white text-rose-600' : 'bg-rose-500 text-white'}">${listAlerts}</span>` : ''}
+          <span class="text-xs ${isActive ? 'text-indigo-200' : 'text-slate-400'}">${listItems.length}</span>
+          <button onclick="event.stopPropagation(); openListModal('${escapeHtml(lst.id)}')" class="opacity-60 hover:opacity-100 p-1 rounded hover:bg-black/20" title="${escapeHtml(t('renameTooltip'))}" aria-label="${escapeHtml(t('renameTooltip'))}">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg>
+          </button>
+          ${whLists.length > 1 ? `
+          <button onclick="event.stopPropagation(); deleteList('${escapeHtml(lst.id)}')" class="opacity-60 hover:opacity-100 p-1 rounded hover:bg-rose-500/30 text-rose-300" title="${escapeHtml(t('deleteTooltip'))}" aria-label="${escapeHtml(t('deleteTooltip'))}">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+          </button>` : ''}
+        </div>
+      </div>
+    `;
+  }).join('');
+
+  attachSidebarDropTargets();
+}
+
+export function renderHeaderInfo() {
+  const wh = getActiveWarehouse();
+  const whTitleEl = document.getElementById('viewWarehouseTitle');
+  const listSubEl = document.getElementById('viewListSubtitle');
+
+  whTitleEl.textContent = wh ? wh.name : '';
+
+  if (state.activeView === 'alerts') {
+    listSubEl.textContent = t('allLowStock');
+  } else if (state.activeView === 'all') {
+    listSubEl.textContent = t('allWarehouseItems');
+  } else {
+    const lst = state.lists.find(l => l.id === state.activeView);
+    listSubEl.textContent = lst ? lst.name : '';
+  }
+
+  applyTranslations();
+}
+
+export function renderLocationFilterDropdown() {
+  const whId = state.activeWarehouseId;
+  const sel = document.getElementById('locationFilter');
+  const prev = sel.value;
+  const whLocs = getSortedWarehouseLocations(whId, 'asc');
+
+  sel.innerHTML = `<option value="">${escapeHtml(t('allLocations'))}</option>` +
+    whLocs.map(l => `<option value="${escapeHtml(l.name)}">${escapeHtml(l.name)}</option>`).join('');
+  if ([...sel.options].some(o => o.value === prev)) sel.value = prev;
+}
+
+function getUnitStep(unit) {
+  if (unit === 'kg' || unit === 'L' || unit === 'lb') return 0.5;
+  if (unit === 'g' || unit === 'ml' || unit === 'oz') return 50;
+  return 1;
+}
+
+export function renderItems() {
+  const whId = state.activeWarehouseId;
+  const query = document.getElementById('searchInput').value.trim().toLowerCase();
+  const locFilter = document.getElementById('locationFilter').value;
+  const statusFilter = document.getElementById('statusFilter').value;
+  const sortMode = document.getElementById('sortSelect').value;
+
+  let items = state.items.filter(i => i.warehouseId === whId);
+
+  if (state.activeView === 'alerts') {
+    items = items.filter(i => Number(i.quantity) <= Number(i.minQuantity));
+  } else if (state.activeView !== 'all') {
+    items = items.filter(i => i.listId === state.activeView);
+  }
+
+  if (locFilter) {
+    items = items.filter(i => (i.location || '') === locFilter);
+  }
+
+  if (statusFilter === 'low') {
+    items = items.filter(i => Number(i.quantity) <= Number(i.minQuantity));
+  } else if (statusFilter === 'ok') {
+    items = items.filter(i => Number(i.quantity) > Number(i.minQuantity));
+  }
+
+  if (query) {
+    items = items.filter(i => {
+      const customStr = Object.values(i.customValues || {}).join(' ').toLowerCase();
+      return (i.name || '').toLowerCase().includes(query) ||
+             (i.description || '').toLowerCase().includes(query) ||
+             (i.location || '').toLowerCase().includes(query) ||
+             customStr.includes(query);
+    });
+  }
+
+  items.sort((a, b) => {
+    if (sortMode === 'alertFirst') {
+      const aLow = Number(a.quantity) <= Number(a.minQuantity) ? 0 : 1;
+      const bLow = Number(b.quantity) <= Number(b.minQuantity) ? 0 : 1;
+      if (aLow !== bLow) return aLow - bLow;
+      return (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' });
+    }
+    if (sortMode === 'nameAsc') {
+      return (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' });
+    }
+    if (sortMode === 'nameDesc') {
+      return (b.name || '').localeCompare(a.name || '', undefined, { sensitivity: 'base' });
+    }
+    if (sortMode === 'locationAsc') {
+      return (a.location || 'zzz').localeCompare(b.location || 'zzz', undefined, { sensitivity: 'base' });
+    }
+    return (b.updatedAt || 0) - (a.updatedAt || 0);
+  });
+
+  document.getElementById('viewBadge').textContent = items.length;
+  const grid = document.getElementById('itemsGrid');
+  const empty = document.getElementById('emptyState');
+
+  if (items.length === 0) {
+    grid.innerHTML = '';
+    empty.classList.remove('hidden');
+    empty.classList.add('flex');
+    return;
+  }
+
+  empty.classList.add('hidden');
+  empty.classList.remove('flex');
+
+  const customSchema = state.globalFields || [];
+
+  grid.innerHTML = items.map(item => {
+    const isLow = Number(item.quantity) <= Number(item.minQuantity);
+    const listObj = state.lists.find(l => l.id === item.listId);
+    const step = getUnitStep(item.unit || 'pcs');
+
+    const customChips = customSchema
+      .filter(f => item.customValues && item.customValues[f.id] !== undefined && item.customValues[f.id] !== '')
+      .map(f => `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[11px]"><strong>${escapeHtml(f.name)}:</strong> ${escapeHtml(item.customValues[f.id])}</span>`)
+      .join('');
+
+    return `
+      <div class="swipe-wrapper shadow-sm border ${isLow ? 'border-rose-300 bg-rose-50/30' : 'border-slate-200 bg-white'}">
+        <div draggable="true" class="swipe-card p-3.5 ${isLow ? 'bg-rose-50/40' : 'bg-white'} flex flex-col justify-between gap-3 h-full select-none" data-item-id="${escapeHtml(item.id)}">
+          <div class="flex items-start gap-3">
+            ${item.photo ? `
+              <img src="${item.photo}" alt="${escapeHtml(item.name)}" onclick="openLightbox('${escapeHtml(item.id)}')" class="w-16 h-16 rounded-xl object-cover border border-slate-200 shrink-0 cursor-zoom-in" />
+            ` : `
+              <div class="w-12 h-12 rounded-xl bg-slate-100 text-slate-400 flex items-center justify-center shrink-0">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/></svg>
+              </div>
+            `}
+
+            <div class="min-w-0 flex-1">
+              <div class="flex items-start justify-between gap-2">
+                <h4 class="font-bold text-slate-900 text-sm sm:text-base leading-snug break-words">${escapeHtml(item.name)}</h4>
+                ${isLow ? `<span class="alert-pulse shrink-0 px-2 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-bold tracking-wide">${escapeHtml(t('lowStockBadge'))}</span>` : ''}
+              </div>
+
+              ${item.description ? `<p class="text-xs text-slate-500 mt-0.5 line-clamp-2">${escapeHtml(item.description)}</p>` : ''}
+
+              <div class="flex flex-wrap items-center gap-1.5 mt-2">
+                ${(state.activeView === 'all' || state.activeView === 'alerts') && listObj ? `
+                  <span class="inline-flex items-center px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 text-[11px] font-semibold">${escapeHtml(listObj.name)}</span>
+                ` : ''}
+                ${item.location ? `
+                  <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-[11px] font-medium">
+                    <svg class="w-3 h-3 text-slate-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/></svg>
+                    ${escapeHtml(item.location)}
+                  </span>
+                ` : ''}
+                ${customChips}
+              </div>
+            </div>
+          </div>
+
+          <div class="pt-2.5 border-t border-slate-100 flex items-center justify-between gap-1.5 flex-nowrap">
+            <div class="flex items-center gap-1 shrink-0">
+              <button type="button" onclick="adjustItemQty('${escapeHtml(item.id)}', -${step})" class="w-7 h-7 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 active:scale-95 font-bold text-slate-700 flex items-center justify-center transition">−</button>
+              <div class="px-1 text-center min-w-[3.5rem]">
+                <div class="text-sm font-bold ${isLow ? 'text-rose-600' : 'text-slate-900'} whitespace-nowrap">${Number(item.quantity)} <span class="text-xs font-medium text-slate-500">${escapeHtml(item.unit || 'pcs')}</span></div>
+                <div class="text-[10px] text-slate-400 whitespace-nowrap">${escapeHtml(t('minLabel'))}: ${Number(item.minQuantity)}</div>
+              </div>
+              <button type="button" onclick="adjustItemQty('${escapeHtml(item.id)}', ${step})" class="w-7 h-7 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 active:scale-95 font-bold text-slate-700 flex items-center justify-center transition">+</button>
+            </div>
+
+            <div class="flex items-center gap-0.5 shrink-0 flex-nowrap">
+              <button type="button" onclick="copySingleItemGrocery('${escapeHtml(item.id)}')" title="${escapeHtml(t('copyItemTooltip'))}" aria-label="${escapeHtml(t('copyItemTooltip'))}" class="p-1 rounded-lg text-amber-600 hover:bg-amber-50 shrink-0 transition">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3"/></svg>
+              </button>
+
+              <button type="button" onclick="openMoveModal('${escapeHtml(item.id)}')" title="${escapeHtml(t('moveItemTooltip'))}" aria-label="${escapeHtml(t('moveItemTooltip'))}" class="p-1 rounded-lg text-slate-500 hover:text-brand-600 hover:bg-slate-100 shrink-0 transition">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"/></svg>
+              </button>
+
+              <button type="button" onclick="duplicateItem('${escapeHtml(item.id)}')" title="${escapeHtml(t('duplicateItemTooltip'))}" aria-label="${escapeHtml(t('duplicateItemTooltip'))}" class="p-1 rounded-lg text-slate-500 hover:text-brand-600 hover:bg-slate-100 shrink-0 transition">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><rect x="4" y="4" width="12" height="12" rx="2"/></svg>
+              </button>
+
+              <button type="button" onclick="deleteItemWithUndo('${escapeHtml(item.id)}')" title="${escapeHtml(t('deleteItemTooltip'))}" aria-label="${escapeHtml(t('deleteItemTooltip'))}" class="p-1 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 shrink-0 transition">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+              </button>
+
+              <button type="button" onclick="openItemModal('${escapeHtml(item.id)}')" title="${escapeHtml(t('editItemTooltip'))}" aria-label="${escapeHtml(t('editItemTooltip'))}" class="p-1 rounded-lg text-slate-500 hover:text-brand-600 hover:bg-slate-100 shrink-0 transition">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+  }).join('');
+
+  attachSwipeAndDragHandlers();
+}
+
+export function renderShelvingManager() {
+  const whId = state.activeWarehouseId;
+  const sortMode = state.shelfSortDir || 'nameAsc';
+  const sortSelect = document.getElementById('shelfSortSelect');
+  if (sortSelect) {
+    sortSelect.value = sortMode;
+  }
+
+  const draftWithCounts = (uiState.shelvingDraft || []).map(loc => {
+    const matchName = loc.originalName !== undefined ? loc.originalName : loc.name;
+    const count = state.items.filter(i => i.warehouseId === whId && i.location === matchName).length;
+    return { ...loc, count };
+  });
+
+  draftWithCounts.sort((a, b) => {
+    if (sortMode === 'nameAsc') {
+      return (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' });
+    }
+    if (sortMode === 'nameDesc') {
+      return (b.name || '').localeCompare(a.name || '', undefined, { sensitivity: 'base' });
+    }
+    if (a.count !== b.count) {
+      return sortMode === 'countDesc' ? (b.count - a.count) : (a.count - b.count);
+    }
+    return (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' });
+  });
+
+  const container = document.getElementById('shelvingListContainer');
+  if (draftWithCounts.length === 0) {
+    container.innerHTML = `<p class="text-xs text-slate-400 text-center py-4">${escapeHtml(t('noShelvingEmptyMsg'))}</p>`;
+    return;
+  }
+
+  container.innerHTML = draftWithCounts.map(loc => {
+    const hasItems = loc.count > 0;
+    const delTitle = hasItems ? t('moveItemsFirstTooltip') : t('deleteShelfTooltip');
+    return `
+      <div class="flex items-center gap-2 p-2 rounded-xl border border-slate-200 bg-slate-50">
+        <input type="text" value="${escapeHtml(loc.name)}" oninput="renameShelfDraft('${escapeHtml(loc.id)}', this.value)" class="flex-1 bg-white border border-slate-200 rounded-lg px-2.5 py-1 text-sm font-medium focus:outline-none focus:border-brand-500" />
+        <span class="px-2 py-0.5 rounded-full ${hasItems ? 'bg-amber-100 text-amber-800' : 'bg-slate-200 text-slate-700'} text-xs font-semibold shrink-0" title="${escapeHtml(t('itemsOnShelfTooltip'))}">${loc.count}</span>
+        <button type="button" onclick="deleteShelfDraft('${escapeHtml(loc.id)}')" class="p-1.5 rounded-lg text-xs font-semibold ${hasItems ? 'text-slate-300 cursor-not-allowed' : 'text-rose-600 hover:bg-rose-50'} shrink-0" title="${escapeHtml(delTitle)}" aria-label="${escapeHtml(delTitle)}">×</button>
+      </div>
+    `;
+  }).join('');
+}
+
+export function renderCustomFieldsManager() {
+  const fields = state.globalFields || [];
+  const container = document.getElementById('customFieldsList');
+  if (fields.length === 0) {
+    container.innerHTML = `<p class="text-xs text-slate-400 text-center py-4">${escapeHtml(t('noCustomFieldsEmptyMsg'))}</p>`;
+    return;
+  }
+  container.innerHTML = fields.map(f => `
+    <div class="flex items-center justify-between p-2.5 rounded-xl border border-slate-200 bg-slate-50">
+      <div>
+        <span class="text-sm font-semibold text-slate-800">${escapeHtml(f.name)}</span>
+        <span class="ms-2 px-2 py-0.5 rounded bg-slate-200 text-slate-600 text-[11px] uppercase">${escapeHtml(f.type)}</span>
+      </div>
+      <button onclick="removeCustomField('${escapeHtml(f.id)}')" class="text-rose-600 hover:bg-rose-50 px-2 py-1 rounded-lg text-xs font-semibold">${escapeHtml(t('removeBtn'))}</button>
+    </div>
+  `).join('');
+}
+
+export function populateShelvingSelect(selectEl, whId, preferredShelfName = '') {
+  const shelves = getSortedWarehouseLocations(whId, 'asc');
+  if (shelves.length === 0) {
+    selectEl.innerHTML = `<option value="">${escapeHtml(t('noShelvingOption'))}</option>`;
+    selectEl.value = '';
+    selectEl.disabled = true;
+    return;
+  }
+  selectEl.disabled = false;
+  selectEl.innerHTML = shelves.map(s =>
+    `<option value="${escapeHtml(s.name)}">${escapeHtml(s.name)}</option>`
+  ).join('');
+
+  if (preferredShelfName && shelves.some(s => s.name === preferredShelfName)) {
+    selectEl.value = preferredShelfName;
+  } else {
+    selectEl.value = shelves[0].name;
+  }
+}
+
+function highlightSidebarDropTarget(listId) {
+  document.querySelectorAll('.sidebar-list-drop').forEach(el => {
+    if (listId && el.getAttribute('data-drop-list-id') === listId) {
+      el.classList.add('drop-target-list');
+    } else {
+      el.classList.remove('drop-target-list');
+    }
+  });
+}
+
+function attachSidebarDropTargets() {
+  document.querySelectorAll('.sidebar-list-drop').forEach(target => {
+    const targetListId = target.getAttribute('data-drop-list-id');
+    target.addEventListener('dragover', (e) => {
+      if (!uiState.draggedItemId) return;
+      const draggedItem = state.items.find(i => i.id === uiState.draggedItemId);
+      if (!draggedItem || draggedItem.listId === targetListId) return;
+      e.preventDefault();
+      highlightSidebarDropTarget(targetListId);
+    });
+    target.addEventListener('dragleave', () => {
+      target.classList.remove('drop-target-list');
+    });
+    target.addEventListener('drop', async (e) => {
+      e.preventDefault();
+      highlightSidebarDropTarget(null);
+      const itemId = e.dataTransfer ? (e.dataTransfer.getData('text/plain') || uiState.draggedItemId) : uiState.draggedItemId;
+      uiState.draggedItemId = null;
+      const draggedItem = state.items.find(i => i.id === itemId);
+      if (draggedItem && targetListId && draggedItem.listId !== targetListId && onMoveItemToSameListCallback) {
+        await onMoveItemToSameListCallback(itemId, targetListId);
+      }
+    });
+  });
+}
+
+function attachSwipeAndDragHandlers() {
+  document.querySelectorAll('.swipe-card').forEach(card => {
+    const itemId = card.getAttribute('data-item-id');
+
+    card.addEventListener('dragstart', (e) => {
+      uiState.draggedItemId = itemId;
+      card.classList.add('dragging-item');
+      if (e.dataTransfer) {
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/plain', itemId);
+      }
+    });
+
+    card.addEventListener('dragend', () => {
+      card.classList.remove('dragging-item');
+      highlightSidebarDropTarget(null);
+      uiState.draggedItemId = null;
+    });
+
+    let startX = 0;
+    let startY = 0;
+    let touchMode = null;
+
+    card.addEventListener('touchstart', (e) => {
+      if (e.target.closest('button, img')) return;
+      startX = e.touches[0].clientX;
+      startY = e.touches[0].clientY;
+      touchMode = null;
+    }, { passive: true });
+
+    card.addEventListener('touchmove', (e) => {
+      const tx = e.touches[0].clientX;
+      const ty = e.touches[0].clientY;
+      const dx = tx - startX;
+      const dy = ty - startY;
+
+      if (!touchMode && (Math.abs(dy) > 18 || Math.abs(dx) > 22)) {
+        touchMode = 'listDrag';
+        uiState.draggedItemId = itemId;
+        card.classList.add('dragging-item');
+      }
+
+      if (touchMode === 'listDrag') {
+        toggleSidebar(true);
+        const sb = document.getElementById('sidebar');
+        const sbRect = sb.getBoundingClientRect();
+        if (tx <= sbRect.right + 24) {
+          const els = document.elementsFromPoint(Math.min(tx, sbRect.right - 10), ty);
+          const listEl = els.find(el => el.classList && el.classList.contains('sidebar-list-drop'));
+          const hoverListId = listEl ? listEl.getAttribute('data-drop-list-id') : null;
+          const draggedItem = state.items.find(i => i.id === itemId);
+          if (hoverListId && draggedItem && draggedItem.listId !== hoverListId) {
+            highlightSidebarDropTarget(hoverListId);
+          } else {
+            highlightSidebarDropTarget(null);
+          }
+        } else {
+          highlightSidebarDropTarget(null);
+        }
+      }
+    }, { passive: true });
+
+    card.addEventListener('touchend', async (e) => {
+      if (touchMode === 'listDrag') {
+        card.classList.remove('dragging-item');
+        const changedTouch = e.changedTouches && e.changedTouches[0];
+        let droppedListId = null;
+        if (changedTouch) {
+          const els = document.elementsFromPoint(changedTouch.clientX, changedTouch.clientY);
+          const listEl = els.find(el => el.classList && el.classList.contains('sidebar-list-drop'));
+          if (listEl) droppedListId = listEl.getAttribute('data-drop-list-id');
+        }
+        highlightSidebarDropTarget(null);
+        uiState.draggedItemId = null;
+        const draggedItem = state.items.find(i => i.id === itemId);
+        if (draggedItem && droppedListId && draggedItem.listId !== droppedListId && onMoveItemToSameListCallback) {
+          await onMoveItemToSameListCallback(itemId, droppedListId);
+          toggleSidebar(false);
+        }
+      }
+      touchMode = null;
+    });
+  });
+}
+
+export function openModal(id) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.classList.remove('hidden');
+  el.classList.add('flex');
+}
+
+export function closeModal(id) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.classList.add('hidden');
+  el.classList.remove('flex');
+}
+
+export function toggleSidebar(open) {
+  const sb = document.getElementById('sidebar');
+  const bd = document.getElementById('sidebarBackdrop');
+  const isRtl = document.documentElement.dir === 'rtl';
+  if (open) {
+    sb.classList.remove('-translate-x-full', 'rtl:translate-x-full');
+    bd.classList.remove('hidden');
+  } else {
+    sb.classList.add(isRtl ? 'rtl:translate-x-full' : '-translate-x-full');
+    bd.classList.add('hidden');
+  }
+}
+
+export function showToast(message, type = 'info') {
+  const container = document.getElementById('toastContainer');
+  const colors = {
+    success: 'bg-emerald-700 text-white',
+    error: 'bg-rose-700 text-white',
+    info: 'bg-slate-900 text-white'
+  };
+  const div = document.createElement('div');
+  div.className = `pointer-events-auto px-4 py-3 rounded-xl shadow-lg text-xs sm:text-sm font-medium ${colors[type] || colors.info}`;
+  div.textContent = message;
+  container.appendChild(div);
+  setTimeout(() => div.remove(), 4200);
+}
