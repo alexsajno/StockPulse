@@ -298,7 +298,7 @@
 
         <div>
           <label class="block text-xs font-semibold text-slate-700 mb-1"><span data-i18n="fieldName">Item Name</span> *</label>
-          <input id="itemName" type="text" required placeholder="e.g., Whole Milk, AA Batteries" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:border-brand-500" />
+          <input id="itemName" type="text" required placeholder="e.g., Whole Milk, AA Batteries" data-i18n-placeholder="itemNamePlaceholder" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:border-brand-500" />
         </div>
 
         <div>
@@ -308,7 +308,7 @@
 
         <div>
           <label class="block text-xs font-semibold text-slate-700 mb-1" data-i18n="fieldDesc">Description / Notes</label>
-          <input id="itemDesc" type="text" placeholder="Brand, size, flavor, barcode..." class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:border-brand-500" />
+          <input id="itemDesc" type="text" placeholder="Brand, size, flavor, barcode..." data-i18n-placeholder="itemDescPlaceholder" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:border-brand-500" />
         </div>
 
         <div class="grid grid-cols-3 gap-2.5">
@@ -319,20 +319,20 @@
           <div>
             <label class="block text-xs font-semibold text-slate-700 mb-1" data-i18n="fieldUnit">Unit</label>
             <select id="itemUnit" class="w-full rounded-xl border border-slate-300 px-2.5 py-2 text-sm bg-white focus:outline-none focus:border-brand-500">
-              <option value="pcs">pcs</option>
-              <option value="kg">kg</option>
-              <option value="g">g</option>
-              <option value="L">L</option>
-              <option value="ml">ml</option>
-              <option value="oz">oz</option>
-              <option value="lb">lb</option>
-              <option value="pack">pack</option>
-              <option value="box">box</option>
-              <option value="bottle">bottle</option>
-              <option value="can">can</option>
-              <option value="jar">jar</option>
-              <option value="bag">bag</option>
-              <option value="roll">roll</option>
+              <option value="pcs" data-i18n="unitPcs">pcs</option>
+              <option value="kg" data-i18n="unitKg">kg</option>
+              <option value="g" data-i18n="unitG">g</option>
+              <option value="L" data-i18n="unitL">L</option>
+              <option value="ml" data-i18n="unitMl">ml</option>
+              <option value="oz" data-i18n="unitOz">oz</option>
+              <option value="lb" data-i18n="unitLb">lb</option>
+              <option value="pack" data-i18n="unitPack">pack</option>
+              <option value="box" data-i18n="unitBox">box</option>
+              <option value="bottle" data-i18n="unitBottle">bottle</option>
+              <option value="can" data-i18n="unitCan">can</option>
+              <option value="jar" data-i18n="unitJar">jar</option>
+              <option value="bag" data-i18n="unitBag">bag</option>
+              <option value="roll" data-i18n="unitRoll">roll</option>
             </select>
           </div>
           <div>
@@ -408,7 +408,7 @@
       <input type="hidden" id="editListId" />
       <div>
         <label class="block text-xs font-semibold text-slate-700 mb-1" data-i18n="listNameLabel">List Name</label>
-        <input id="listNameInput" type="text" placeholder="e.g., Freezer, Garage, Pharmacy" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:border-brand-500" />
+        <input id="listNameInput" type="text" placeholder="e.g., Freezer, Garage, Pharmacy" data-i18n-placeholder="listNamePlaceholder" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:border-brand-500" />
       </div>
       <div class="flex justify-end gap-2">
         <button onclick="closeModal('listModal')" class="px-4 py-2 rounded-xl border border-slate-200 text-sm font-semibold text-slate-700" data-i18n="cancelBtn">Cancel</button>
@@ -426,7 +426,7 @@
 
       <div class="p-5 overflow-y-auto space-y-4">
         <div class="flex gap-2">
-          <input id="newShelfInput" type="text" oninput="onNewShelfInputChanged()" placeholder="Add new shelf (e.g., Pantry - Top)" class="flex-1 rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:border-brand-500" onkeydown="if(event.key==='Enter'){event.preventDefault();addShelfPreset();}" />
+          <input id="newShelfInput" type="text" oninput="onNewShelfInputChanged()" placeholder="Add new shelf (e.g., Pantry - Top)" data-i18n-placeholder="newShelfPlaceholder" class="flex-1 rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:border-brand-500" onkeydown="if(event.key==='Enter'){event.preventDefault();addShelfPreset();}" />
           <button id="addShelfBtn" type="button" disabled onclick="addShelfPreset()" class="px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white text-sm font-semibold transition" data-i18n="addBtn">Add</button>
         </div>
 
@@ -460,11 +460,11 @@
       <div class="p-5 overflow-y-auto space-y-4">
         <p class="text-xs text-slate-500" data-i18n="fieldsHint">Fields added here are saved at the application level and appear on all items across every list and warehouse.</p>
         <div class="flex gap-2">
-          <input id="newFieldName" type="text" placeholder="Field name (e.g., Expiry Date, Brand)" class="flex-1 rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:border-brand-500" />
+          <input id="newFieldName" type="text" placeholder="Field name (e.g., Expiry Date, Brand)" data-i18n-placeholder="newFieldNamePlaceholder" class="flex-1 rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:border-brand-500" />
           <select id="newFieldType" class="rounded-xl border border-slate-300 px-2.5 py-2 text-sm bg-white">
-            <option value="text">Text</option>
-            <option value="number">Number</option>
-            <option value="date">Date</option>
+            <option value="text" data-i18n="fieldTypeText">Text</option>
+            <option value="number" data-i18n="fieldTypeNumber">Number</option>
+            <option value="date" data-i18n="fieldTypeDate">Date</option>
           </select>
           <button onclick="addCustomField()" class="px-3.5 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold" data-i18n="addBtn">Add</button>
         </div>
@@ -519,7 +519,7 @@
       <p class="text-xs text-slate-600" data-i18n="joinWarehouseDesc">Paste the Invite Code (warehouseId::accessKey) shared by your family member. You must be signed in to connect.</p>
       <div>
         <label class="block text-xs font-semibold text-slate-700 mb-1" data-i18n="inviteCodeLabel">Invite Code or Warehouse ID::Key</label>
-        <input id="joinInviteInput" type="text" placeholder="wh_xxxxxx::SP-1234-ABCD" class="w-full font-mono rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:border-brand-500" />
+        <input id="joinInviteInput" type="text" placeholder="wh_xxxxxx::SP-1234-ABCD" data-i18n-placeholder="joinInvitePlaceholder" class="w-full font-mono rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:border-brand-500" />
       </div>
       <div class="flex justify-end gap-2">
         <button onclick="closeModal('joinWarehouseModal')" class="px-4 py-2 rounded-xl border border-slate-200 text-sm font-semibold text-slate-700" data-i18n="cancelBtn">Cancel</button>
@@ -560,8 +560,8 @@
             <details class="text-xs">
               <summary class="cursor-pointer text-brand-600 font-semibold select-none" data-i18n="emailLoginToggle">Or sign in / register with Email & Password</summary>
               <div class="mt-2.5 space-y-2 pt-2 border-t border-slate-200">
-                <input id="authEmail" type="email" placeholder="Email address" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white" />
-                <input id="authPass" type="password" placeholder="Password (min 6 chars)" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white" />
+                <input id="authEmail" type="email" placeholder="Email address" data-i18n-placeholder="authEmailPlaceholder" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white" />
+                <input id="authPass" type="password" placeholder="Password (min 6 chars)" data-i18n-placeholder="authPassPlaceholder" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white" />
                 <div class="grid grid-cols-2 gap-2">
                   <button type="button" onclick="emailSignIn(false)" class="py-2 rounded-xl bg-slate-800 text-white font-semibold hover:bg-slate-700" data-i18n="signInBtn">Sign In</button>
                   <button type="button" onclick="emailSignIn(true)" class="py-2 rounded-xl bg-brand-600 text-white font-semibold hover:bg-brand-700" data-i18n="registerBtn">Create Account</button>

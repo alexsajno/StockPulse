@@ -329,35 +329,35 @@ export function renderItems() {
             </div>
           </div>
 
-          <div class="pt-2.5 border-t border-slate-100 flex items-center justify-between gap-1.5 flex-nowrap">
+          <div class="pt-2.5 border-t border-slate-100 flex items-center justify-between gap-1.5 flex-wrap">
             <div class="flex items-center gap-1 shrink-0">
               <button type="button" onclick="adjustItemQty('${escapeHtml(item.id)}', -${step})" class="w-7 h-7 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 active:scale-95 font-bold text-slate-700 flex items-center justify-center transition">−</button>
-              <div class="px-1 text-center min-w-[3.5rem]">
+              <div class="px-1 text-center min-w-[3rem]">
                 <div class="text-sm font-bold ${isLow ? 'text-rose-600' : 'text-slate-900'} whitespace-nowrap">${Number(item.quantity)} <span class="text-xs font-medium text-slate-500">${escapeHtml(item.unit || 'pcs')}</span></div>
                 <div class="text-[10px] text-slate-400 whitespace-nowrap">${escapeHtml(t('minLabel'))}: ${Number(item.minQuantity)}</div>
               </div>
               <button type="button" onclick="adjustItemQty('${escapeHtml(item.id)}', ${step})" class="w-7 h-7 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 active:scale-95 font-bold text-slate-700 flex items-center justify-center transition">+</button>
             </div>
 
-            <div class="flex items-center gap-0.5 shrink-0 flex-nowrap">
-              <button type="button" onclick="copySingleItemGrocery('${escapeHtml(item.id)}')" title="${escapeHtml(t('copyItemTooltip'))}" aria-label="${escapeHtml(t('copyItemTooltip'))}" class="p-1 rounded-lg text-amber-600 hover:bg-amber-50 shrink-0 transition">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3"/></svg>
-              </button>
-
-              <button type="button" onclick="openMoveModal('${escapeHtml(item.id)}')" title="${escapeHtml(t('moveItemTooltip'))}" aria-label="${escapeHtml(t('moveItemTooltip'))}" class="p-1 rounded-lg text-slate-500 hover:text-brand-600 hover:bg-slate-100 shrink-0 transition">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"/></svg>
+            <div class="flex items-center gap-0.5 shrink-0 flex-nowrap ms-auto">
+              <button type="button" onclick="openItemModal('${escapeHtml(item.id)}')" title="${escapeHtml(t('editItemTooltip'))}" aria-label="${escapeHtml(t('editItemTooltip'))}" class="p-1 rounded-lg text-slate-500 hover:text-brand-600 hover:bg-slate-100 shrink-0 transition">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
               </button>
 
               <button type="button" onclick="duplicateItem('${escapeHtml(item.id)}')" title="${escapeHtml(t('duplicateItemTooltip'))}" aria-label="${escapeHtml(t('duplicateItemTooltip'))}" class="p-1 rounded-lg text-slate-500 hover:text-brand-600 hover:bg-slate-100 shrink-0 transition">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><rect x="4" y="4" width="12" height="12" rx="2"/></svg>
               </button>
 
-              <button type="button" onclick="deleteItemWithUndo('${escapeHtml(item.id)}')" title="${escapeHtml(t('deleteItemTooltip'))}" aria-label="${escapeHtml(t('deleteItemTooltip'))}" class="p-1 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 shrink-0 transition">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+              <button type="button" onclick="openMoveModal('${escapeHtml(item.id)}')" title="${escapeHtml(t('moveItemTooltip'))}" aria-label="${escapeHtml(t('moveItemTooltip'))}" class="p-1 rounded-lg text-slate-500 hover:text-brand-600 hover:bg-slate-100 shrink-0 transition">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"/></svg>
               </button>
 
-              <button type="button" onclick="openItemModal('${escapeHtml(item.id)}')" title="${escapeHtml(t('editItemTooltip'))}" aria-label="${escapeHtml(t('editItemTooltip'))}" class="p-1 rounded-lg text-slate-500 hover:text-brand-600 hover:bg-slate-100 shrink-0 transition">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
+              <button type="button" onclick="copySingleItemGrocery('${escapeHtml(item.id)}')" title="${escapeHtml(t('copyItemTooltip'))}" aria-label="${escapeHtml(t('copyItemTooltip'))}" class="p-1 rounded-lg text-slate-500 hover:text-brand-600 hover:bg-slate-100 shrink-0 transition">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3"/></svg>
+              </button>
+
+              <button type="button" onclick="deleteItemWithUndo('${escapeHtml(item.id)}')" title="${escapeHtml(t('deleteItemTooltip'))}" aria-label="${escapeHtml(t('deleteItemTooltip'))}" class="p-1 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 shrink-0 transition">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
               </button>
             </div>
           </div>
@@ -402,14 +402,19 @@ export function renderShelvingManager() {
     return;
   }
 
-  container.innerHTML = draftWithCounts.map(loc => {
+container.innerHTML = draftWithCounts.map(loc => {
     const hasItems = loc.count > 0;
-    const delTitle = hasItems ? t('moveItemsFirstTooltip') : t('deleteShelfTooltip');
+    const isLastShelf = draftWithCounts.length <= 1;
+    const isDeleteDisabled = hasItems || isLastShelf;
+    const delTitle = isLastShelf
+      ? t('deleteShelfDisabledTooltip')
+      : (hasItems ? t('moveItemsFirstTooltip') : t('deleteShelfTooltip'));
+
     return `
       <div class="flex items-center gap-2 p-2 rounded-xl border border-slate-200 bg-slate-50">
         <input type="text" value="${escapeHtml(loc.name)}" oninput="renameShelfDraft('${escapeHtml(loc.id)}', this.value)" class="flex-1 bg-white border border-slate-200 rounded-lg px-2.5 py-1 text-sm font-medium focus:outline-none focus:border-brand-500" />
         <span class="px-2 py-0.5 rounded-full ${hasItems ? 'bg-amber-100 text-amber-800' : 'bg-slate-200 text-slate-700'} text-xs font-semibold shrink-0" title="${escapeHtml(t('itemsOnShelfTooltip'))}">${loc.count}</span>
-        <button type="button" onclick="deleteShelfDraft('${escapeHtml(loc.id)}')" class="p-1.5 rounded-lg text-xs font-semibold ${hasItems ? 'text-slate-300 cursor-not-allowed' : 'text-rose-600 hover:bg-rose-50'} shrink-0" title="${escapeHtml(delTitle)}" aria-label="${escapeHtml(delTitle)}">×</button>
+        <button type="button" onclick="deleteShelfDraft('${escapeHtml(loc.id)}')" ${isDeleteDisabled ? 'disabled' : ''} class="p-1.5 rounded-lg text-xs font-semibold ${isDeleteDisabled ? 'text-slate-300 cursor-not-allowed' : 'text-rose-600 hover:bg-rose-50'} shrink-0" title="${escapeHtml(delTitle)}" aria-label="${escapeHtml(delTitle)}">×</button>
       </div>
     `;
   }).join('');

@@ -710,6 +710,10 @@ export function renameShelfDraft(locId, newName) {
 }
 
 export function deleteShelfDraft(locId) {
+  if ((uiState.shelvingDraft || []).length <= 1) {
+  showToast(t('deleteShelfDisabledTooltip'), 'error');
+  return;
+  }
   const loc = uiState.shelvingDraft.find(l => l.id === locId);
   if (!loc) return;
   const matchName = loc.originalName !== undefined ? loc.originalName : loc.name;
