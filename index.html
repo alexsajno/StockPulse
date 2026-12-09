@@ -145,10 +145,10 @@
           <label for="langMenuSelect" class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1.5" data-i18n="languageLabel">Language</label>
           <select id="langMenuSelect" onchange="changeLanguage(this.value)" class="w-full bg-slate-900 border border-slate-600 text-white text-xs font-semibold rounded-xl ps-3 pe-9 py-2 focus:outline-none focus:border-brand-500">
             <option value="en">English</option>
-            <option value="he">עברית</option>
             <option value="es">Español</option>
             <option value="fr">Français</option>
             <option value="ru">Русский</option>
+            <option value="he">עברית</option>
           </select>
         </div>
         <button type="button" onclick="closeFooterMenu(); copyAppUrl();" class="w-full py-2 px-3 rounded-xl bg-slate-900 hover:bg-slate-700 border border-slate-600 text-slate-100 text-xs font-semibold flex items-center justify-center gap-2 transition">
@@ -460,16 +460,16 @@
       <div class="p-5 overflow-y-auto space-y-4">
         <p class="text-xs text-slate-500" data-i18n="fieldsHint">Fields added here are saved at the application level and appear on all items across every list and warehouse.</p>
         <div class="space-y-2.5">
-          <div class="flex gap-2">
-            <input id="newFieldName" type="text" placeholder="Field name (e.g., Expiry Date, Brand)" data-i18n-placeholder="newFieldNamePlaceholder" class="flex-1 rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:border-brand-500" onkeydown="if(event.key==='Enter'){event.preventDefault();addCustomField();}" />
-            <select id="newFieldType" class="rounded-xl border border-slate-300 px-2.5 py-2 text-sm bg-white">
+          <div class="flex flex-wrap sm:flex-nowrap items-center gap-2">
+            <input id="newFieldName" type="text" placeholder="Field name (e.g., Expiry Date, Brand)" data-i18n-placeholder="newFieldNamePlaceholder" class="flex-1 min-w-[130px] rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:border-brand-500" onkeydown="if(event.key==='Enter'){event.preventDefault();addCustomField();}" />
+            <select id="newFieldType" class="shrink-0 rounded-xl border border-slate-300 px-2.5 py-2 text-sm bg-white focus:outline-none focus:border-brand-500">
               <option value="text" data-i18n="fieldTypeText">Text</option>
               <option value="number" data-i18n="fieldTypeNumber">Number</option>
               <option value="date" data-i18n="fieldTypeDate">Date</option>
               <option value="datetime" data-i18n="fieldTypeDatetime">Date & Time</option>
               <option value="boolean" data-i18n="fieldTypeBoolean">Yes / No</option>
             </select>
-            <button type="button" onclick="addCustomField()" class="px-3.5 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold shrink-0" data-i18n="addBtn">Add</button>
+            <button type="button" onclick="addCustomField()" class="px-3.5 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold shrink-0 whitespace-nowrap transition" data-i18n="addBtn">Add</button>
           </div>
           <label class="inline-flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer select-none">
             <input id="newFieldMandatory" type="checkbox" class="w-4 h-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500" />

@@ -9,6 +9,14 @@ import { t, formatText, applyTranslations } from './i18n.js';
 
 let onMoveItemToSameListCallback = null;
 
+const FIELD_TYPE_I18N_KEYS = {
+  text: 'fieldTypeText',
+  number: 'fieldTypeNumber',
+  date: 'fieldTypeDate',
+  datetime: 'fieldTypeDatetime',
+  boolean: 'fieldTypeBoolean'
+};
+
 export function setMoveItemToSameListCallback(fn) {
   onMoveItemToSameListCallback = fn;
 }
@@ -453,12 +461,13 @@ export function renderCustomFieldsManager(draftFields = null) {
     return;
   }
   container.innerHTML = fields.map(f => {
-    const typeLabel = f.type === 'boolean' ? t('fieldTypeBoolean') : f.type;
+    const i18nKey = FIELD_TYPE_I18N_KEYS[f.type];
+    const typeLabel = i18nKey ? t(i18nKey) : f.type;
     return `
       <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl border border-slate-200 bg-slate-50">
         <div class="min-w-0 flex flex-wrap items-center gap-1.5">
           <span class="text-sm font-semibold text-slate-800 truncate">${escapeHtml(f.name)}</span>
-          <span class="px-2 py-0.5 rounded bg-slate-200 text-slate-600 text-[11px] uppercase shrink-0">${escapeHtml(typeLabel)}</span>
+          <span class="px-2 py-0.5 rounded bg-slate-200 text-slate-600 text-[11px] font-medium shrink-0">${escapeHtml(typeLabel)}</span>
           ${f.mandatory ? `<span class="px-2 py-0.5 rounded bg-rose-100 text-rose-700 text-[11px] font-semibold shrink-0">${escapeHtml(t('mandatoryBadge'))}</span>` : ''}
         </div>
         <button type="button" onclick="removeCustomField('${escapeHtml(f.id)}')" class="text-rose-600 hover:bg-rose-50 px-2 py-1 rounded-lg text-xs font-semibold shrink-0">${escapeHtml(t('removeBtn'))}</button>
