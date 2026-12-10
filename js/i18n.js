@@ -71,7 +71,7 @@ export const I18N = {
     warehouseRenamedMsg: "Warehouse renamed",
     warehouseDeletedMsg: "Deleted warehouse \"{warehouse}\"",
     signedInBadge: "Signed In",
-    defaultMemberName: "Family Member",
+    defaultMemberName: "Account",
     sharedMembersText: "Shared members ({count}): {members}",
     authenticatedUsersLabel: "Authenticated users",
     envLocalFileWarning: "<strong>Opened as local file:</strong> ES modules and Google Sign-In require hosting over <code>https://</code> (such as GitHub Pages or Firebase Hosting).",
@@ -310,7 +310,7 @@ export const I18N = {
     warehouseRenamedMsg: "שם המחסן שונה",
     warehouseDeletedMsg: "המחסן \"{warehouse}\" נמחק",
     signedInBadge: "מחובר",
-    defaultMemberName: "בן משפחה",
+    defaultMemberName: "חשבון",
     sharedMembersText: "משתתפים משותפים ({count}): {members}",
     authenticatedUsersLabel: "משתמשים מאומתים",
     envLocalFileWarning: "<strong>נפתח כקובץ מקומי:</strong> מודולי ES והתחברות עם Google דורשים אירוח מעל <code>https://</code> (כגון GitHub Pages או Firebase Hosting).",
@@ -549,7 +549,7 @@ export const I18N = {
     warehouseRenamedMsg: "Almacén renombrado",
     warehouseDeletedMsg: "Almacén \"{warehouse}\" eliminado",
     signedInBadge: "Sesión Iniciada",
-    defaultMemberName: "Familiar",
+    defaultMemberName: "Cuenta",
     sharedMembersText: "Miembros compartidos ({count}): {members}",
     authenticatedUsersLabel: "Usuarios autenticados",
     envLocalFileWarning: "<strong>Abierto como archivo local:</strong> Los módulos ES y el inicio de sesión con Google requieren alojamiento en <code>https://</code> (como GitHub Pages o Firebase Hosting).",
@@ -788,7 +788,7 @@ export const I18N = {
     warehouseRenamedMsg: "Entrepôt renommé",
     warehouseDeletedMsg: "Entrepôt « {warehouse} » supprimé",
     signedInBadge: "Connecté",
-    defaultMemberName: "Membre de la famille",
+    defaultMemberName: "Compte",
     sharedMembersText: "Membres partagés ({count}) : {members}",
     authenticatedUsersLabel: "Utilisateurs authentifiés",
     envLocalFileWarning: "<strong>Ouvert comme fichier local :</strong> Les modules ES et la connexion Google nécessitent un hébergement en <code>https://</code> (comme GitHub Pages ou Firebase Hosting).",
@@ -1027,7 +1027,7 @@ export const I18N = {
     warehouseRenamedMsg: "Склад переименован",
     warehouseDeletedMsg: "Склад «{warehouse}» удалён",
     signedInBadge: "Вход выполнен",
-    defaultMemberName: "Член семьи",
+    defaultMemberName: "Аккаунт",
     sharedMembersText: "Участники ({count}): {members}",
     authenticatedUsersLabel: "Аутентифицированные пользователи",
     envLocalFileWarning: "<strong>Открыто как локальный файл:</strong> ES-модули и вход через Google требуют размещения по <code>https://</code> (например, GitHub Pages или Firebase Hosting).",
@@ -1205,6 +1205,7 @@ export function getCurrentLang() {
 export function setCurrentLang(lang) {
   currentLang = lang;
   localStorage.setItem('sp_lang', lang);
+  applyTranslations();
 }
 
 export function t(key) {

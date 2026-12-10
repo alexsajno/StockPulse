@@ -44,7 +44,6 @@ export function updateDbConnectionUI() {
   const dot = document.getElementById('cloudDot');
   const statusLabel = document.getElementById('cloudStatusLabel');
   const modalHeaderDot = document.getElementById('cloudModalHeaderDot');
-  const modalDbStatus = document.getElementById('modalDbConnectionStatus');
   const offlineOverlay = document.getElementById('dbOfflineOverlay');
   const offlineText = document.getElementById('dbOfflineOverlayText');
 
@@ -59,10 +58,6 @@ export function updateDbConnectionUI() {
   }
   if (modalHeaderDot) {
     modalHeaderDot.className = `w-2.5 h-2.5 rounded-full ${online ? 'bg-emerald-500' : 'bg-rose-500'}`;
-  }
-  if (modalDbStatus) {
-    modalDbStatus.textContent = statusText;
-    modalDbStatus.className = `text-xs font-bold ${online ? 'text-emerald-700' : 'text-rose-700'}`;
   }
 
   // Only show blocking offline overlay when signed in and connection is lost
@@ -149,7 +144,6 @@ export function updateAuthUI() {
   const user = state.currentUser;
   const headerLoginLabel = document.getElementById('headerLoginLabel');
   const headerAvatar = document.getElementById('headerUserAvatar');
-  const pill = document.getElementById('authStatusPill');
   const signedOutPanel = document.getElementById('signedOutPanel');
   const signedInPanel = document.getElementById('signedInPanel');
 
@@ -165,17 +159,20 @@ export function updateAuthUI() {
       }
     }
 
-    if (pill) {
-      pill.removeAttribute('data-i18n');
-      pill.textContent = t('signedInBadge');
-      pill.className = 'px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800';
-    }
     if (signedOutPanel) signedOutPanel.classList.add('hidden');
     if (signedInPanel) signedInPanel.classList.remove('hidden');
 
     const nameEl = document.getElementById('signedInName');
     const emailEl = document.getElementById('signedInEmail');
-    if (nameEl) nameEl.textContent = user.displayName || t('defaultMemberName');
+    if (nameEl) {
+      if (user.displayName) {
+        nameEl.removeAttribute('data-i18n');
+        nameEl.textContent = user.displayName;
+      } else {
+        nameEl.setAttribute('data-i18n', 'defaultMemberName');
+        nameEl.textContent = t('defaultMemberName');
+      }
+    }
     if (emailEl) emailEl.textContent = user.email || user.uid;
   } else {
     if (headerLoginLabel) headerLoginLabel.textContent = t('loginBtn');
@@ -183,11 +180,6 @@ export function updateAuthUI() {
       headerAvatar.innerHTML = `<svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/></svg>`;
     }
 
-    if (pill) {
-      pill.setAttribute('data-i18n', 'notSignedIn');
-      pill.textContent = t('notSignedIn');
-      pill.className = 'px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-200 text-slate-700';
-    }
     if (signedOutPanel) signedOutPanel.classList.remove('hidden');
     if (signedInPanel) signedInPanel.classList.add('hidden');
   }
@@ -384,6 +376,7 @@ export function renderHeaderInfo() {
     listSubEl.textContent = lst ? lst.name : '';
   }
 
+  updateAuthUI();
   applyTranslations();
 }
 
