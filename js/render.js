@@ -214,6 +214,8 @@ export function updateWarehouseBadgeUI() {
       modalTitle.setAttribute('data-i18n', 'shareWarehouseTooltip');
       modalTitle.textContent = t('shareWarehouseTooltip');
     }
+    if (membersList) membersList.innerHTML = '';
+    if (leaveFooter) leaveFooter.classList.add('hidden');
     return;
   }
 
@@ -239,10 +241,9 @@ export function updateWarehouseBadgeUI() {
     leaveFooter.classList.toggle('hidden', owner);
   }
 
-  const count = (wh.memberUids || []).length;
-  const emails = Array.isArray(wh.memberEmails) && wh.memberEmails.length > 0
-    ? wh.memberEmails
-    : [t('authenticatedUsersLabel')];
+  const memberUids = Array.isArray(wh.memberUids) ? wh.memberUids : [];
+  const memberEmails = Array.isArray(wh.memberEmails) ? wh.memberEmails : [];
+  const count = memberUids.length || memberEmails.length;
 
   if (membersHeading) {
     const labelPrefix = formatText('sharedMembersText', { count, members: '' })
@@ -252,13 +253,53 @@ export function updateWarehouseBadgeUI() {
   }
 
   if (membersList) {
-    membersList.innerHTML = emails
-      .map(email => `
-        <li class="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-white border border-slate-200/80 text-slate-700 font-medium shrink-0">
-          <span class="w-1.5 h-1.5 rounded-full bg-indigo-500 shrink-0"></span>
-          <span class="truncate">${escapeHtml(email)}</span>
+    const hasAlignedUids = memberUids.length === memberEmails.length && memberUids.length > 0;
+
+    if (memberEmails.length === 0 && memberUids.length === 0) {
+      membersList.innerHTML = `
+        <li class="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-white border border-slate-200/80 text-slate-500 font-medium shrink-0">
+          <span class="w-1.5 h-1.5 rounded-full bg-slate-400 shrink-0"></span>
+          <span class="truncate">${escapeHtml(t('authenticatedUsersLabel'))}</span>
         </li>
-      `)
+      `;
+      return;
+    }
+
+    const rows = hasAlignedUids
+      ? memberEmails.map((email, idx) => ({
+          uid: memberUids[idx],
+          email
+        }))
+      : memberUids.map((uidVal, idx) => ({
+          uid: uidVal,
+          email: memberEmails[idx] || uidVal
+        }));
+
+    membersList.innerHTML = rows
+      .map(entry => {
+        const isOwnerRow = Boolean(wh.ownerUid && entry.uid === wh.ownerUid);
+        const canRemove = Boolean(owner && !isOwnerRow && (entry.uid || entry.email));
+
+        return `
+          <li class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-white border border-slate-200/80 text-slate-700 font-medium shrink-0">
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="w-1.5 h-1.5 rounded-full ${isOwnerRow ? 'bg-emerald-500' : 'bg-indigo-500'} shrink-0"></span>
+              <span class="truncate">${escapeHtml(entry.email)}</span>
+            </div>
+            ${canRemove ? `
+              <button
+                type="button"
+                onclick="removeWarehouseMember('${escapeHtml(entry.uid || '')}', '${escapeHtml(entry.email || '')}')"
+                class="px-2 py-0.5 rounded-md text-xs font-semibold text-rose-600 hover:bg-rose-50 shrink-0 transition"
+                title="${escapeHtml(t('removeBtn'))}"
+                aria-label="${escapeHtml(t('removeBtn'))}"
+              >
+                ${escapeHtml(t('removeBtn'))}
+              </button>
+            ` : ''}
+          </li>
+        `;
+      })
       .join('');
   }
 }
@@ -316,6 +357,10 @@ export function renderWarehouseSelector() {
   if (renameBtn) {
     renameBtn.classList.toggle('hidden', !canRename);
     renameBtn.title = t('renameWarehouseTooltip');
+  }
+  const shareBtn = document.getElementById('shareWarehouseBtn');
+  if (shareBtn) {
+    shareBtn.classList.toggle('hidden', !wh);
   }
 
   const delWrap = document.getElementById('deleteWarehouseWrapper');

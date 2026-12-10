@@ -92,6 +92,15 @@ export const I18N = {
     invalidAccessKeyError: "Invalid Access Key! Access denied.",
     unlockedAndJoinedMsg: "Unlocked & joined \"{warehouse}\"!",
     joinFailedError: "Join failed: {error}",
+    authEmailAlreadyInUse: "An account with this email already exists.",
+    authInvalidCredentials: "Invalid email or password.",
+    authUserNotFound: "No account found with this email.",
+    authWrongPassword: "Incorrect password.",
+    authWeakPassword: "Password must be at least 6 characters.",
+    authInvalidEmail: "Please enter a valid email address.",
+    authTooManyRequests: "Too many attempts. Please try again later.",
+    authNetworkError: "Network error while signing in. Check your connection.",
+    authLoginFailed: "Login failed. Please try again.",
     exportBtn: "Export",
     exportTitle: "Export Full Warehouse",
     warehouseExportedMsg: "Full warehouse exported",
@@ -332,6 +341,15 @@ export const I18N = {
     invalidAccessKeyError: "מפתח גישה שגוי! הגישה נדחתה.",
     unlockedAndJoinedMsg: "המחסן \"{warehouse}\" נפתח והצטרפת בהצלחה!",
     joinFailedError: "ההצטרפות נכשלה: {error}",
+    authEmailAlreadyInUse: "כבר קיים חשבון עם כתובת אימייל זו.",
+    authInvalidCredentials: "אימייל או סיסמה שגויים.",
+    authUserNotFound: "לא נמצא חשבון עם כתובת אימייל זו.",
+    authWrongPassword: "סיסמה שגויה.",
+    authWeakPassword: "הסיסמה חייבת להכיל לפחות 6 תווים.",
+    authInvalidEmail: "יש להזין כתובת אימייל תקינה.",
+    authTooManyRequests: "יותר מדי ניסיונות. יש לנסות שוב מאוחר יותר.",
+    authNetworkError: "שגיאת רשת בעת ההתחברות. בדוק את החיבור לאינטרנט.",
+    authLoginFailed: "ההתחברות נכשלה. יש לנסות שוב.",
     exportBtn: "ייצוא",
     exportTitle: "ייצוא מחסן מלא",
     warehouseExportedMsg: "המחסן המלא יוצא בהצלחה",
@@ -572,6 +590,15 @@ export const I18N = {
     invalidAccessKeyError: "¡Clave de acceso no válida! Acceso denegado.",
     unlockedAndJoinedMsg: "¡Desbloqueado y unido a \"{warehouse}\"!",
     joinFailedError: "Error al unirse: {error}",
+    authEmailAlreadyInUse: "Ya existe una cuenta con este correo electrónico.",
+    authInvalidCredentials: "Correo electrónico o contraseña incorrectos.",
+    authUserNotFound: "No se encontró ninguna cuenta con este correo.",
+    authWrongPassword: "Contraseña incorrecta.",
+    authWeakPassword: "La contraseña debe tener al menos 6 caracteres.",
+    authInvalidEmail: "Introduce un correo electrónico válido.",
+    authTooManyRequests: "Demasiados intentos. Inténtalo de nuevo más tarde.",
+    authNetworkError: "Error de red al iniciar sesión. Revisa tu conexión.",
+    authLoginFailed: "Error al iniciar sesión. Inténtalo de nuevo.",
     exportBtn: "Exportar",
     exportTitle: "Exportar Almacén Completo",
     warehouseExportedMsg: "Almacén completo exportado",
@@ -709,7 +736,7 @@ export const I18N = {
     undoBtn: "Deshacer",
     itemDeletedMsg: "Artículo eliminado",
     copiedRestockMsg: "¡Lista de reposición copiada!",
-    copiedListMsg: "¡Lista copiada al portapapeles!",
+    copiedListMsg: "Lista copiée au presse-papiers !",
     copiedItemMsg: "¡Artículo copiado!",
     noLowStockMsg: "No hay artículos con stock bajo.",
     noListItemsMsg: "No hay artículos en esta lista.",
@@ -812,6 +839,15 @@ export const I18N = {
     invalidAccessKeyError: "Clé d'accès non valide ! Accès refusé.",
     unlockedAndJoinedMsg: "Entrepôt « {warehouse} » déverrouillé et rejoint !",
     joinFailedError: "Échec de la jonction : {error}",
+    authEmailAlreadyInUse: "Un compte existe déjà avec cette adresse e-mail.",
+    authInvalidCredentials: "Adresse e-mail ou mot de passe incorrect.",
+    authUserNotFound: "Aucun compte trouvé avec cet e-mail.",
+    authWrongPassword: "Mot de passe incorrect.",
+    authWeakPassword: "Le mot de passe doit contenir au moins 6 caractères.",
+    authInvalidEmail: "Veuillez saisir une adresse e-mail valide.",
+    authTooManyRequests: "Trop de tentatives. Réessayez plus tard.",
+    authNetworkError: "Erreur réseau lors de la connexion. Vérifiez votre connexion.",
+    authLoginFailed: "Échec de la connexion. Veuillez réessayer.",
     exportBtn: "Exporter",
     exportTitle: "Exporter l'Entrepôt Complet",
     warehouseExportedMsg: "Entrepôt complet exporté",
@@ -1052,6 +1088,15 @@ export const I18N = {
     invalidAccessKeyError: "Неверный ключ доступа! В доступе отказано.",
     unlockedAndJoinedMsg: "Склад «{warehouse}» открыт, вы присоединились!",
     joinFailedError: "Ошибка подключения: {error}",
+    authEmailAlreadyInUse: "Аккаунт с таким email уже существует.",
+    authInvalidCredentials: "Неверный email или пароль.",
+    authUserNotFound: "Аккаунт с таким email не найден.",
+    authWrongPassword: "Неверный пароль.",
+    authWeakPassword: "Пароль должен содержать не менее 6 символов.",
+    authInvalidEmail: "Введите корректный адрес электронной почты.",
+    authTooManyRequests: "Слишком много попыток. Попробуйте позже.",
+    authNetworkError: "Ошибка сети при входе. Проверьте подключение.",
+    authLoginFailed: "Ошибка входа. Попробуйте ещё раз.",
     exportBtn: "Экспорт",
     exportTitle: "Экспорт полного склада",
     warehouseExportedMsg: "Полный склад экспортирован",
@@ -1215,6 +1260,37 @@ export function setCurrentLang(lang) {
 
 export function t(key) {
   return (I18N[currentLang] && I18N[currentLang][key]) || I18N.en[key] || key;
+}
+
+export function getLocalizedAuthError(err, mode = 'login') {
+  const code = String(err?.code || '').toLowerCase();
+
+  if (code.includes('email-already-in-use') || code.includes('account-exists-with-different-credential')) {
+    return t('authEmailAlreadyInUse');
+  }
+  if (code.includes('invalid-credential') || code.includes('invalid-login-credentials')) {
+    return t('authInvalidCredentials');
+  }
+  if (code.includes('user-not-found')) {
+    return t('authUserNotFound');
+  }
+  if (code.includes('wrong-password')) {
+    return t('authWrongPassword');
+  }
+  if (code.includes('weak-password')) {
+    return t('authWeakPassword');
+  }
+  if (code.includes('invalid-email')) {
+    return t('authInvalidEmail');
+  }
+  if (code.includes('too-many-requests')) {
+    return t('authTooManyRequests');
+  }
+  if (code.includes('network-request-failed')) {
+    return t('authNetworkError');
+  }
+
+  return mode === 'register' ? t('authEmailAlreadyInUse') : t('authLoginFailed');
 }
 
 export function applyTranslations() {

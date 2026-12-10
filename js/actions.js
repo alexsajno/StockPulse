@@ -23,6 +23,7 @@ import {
 import {
   attachActiveWarehouseSubcollections,
   leaveSharedWarehouse,
+  removeWarehouseMemberFromCloud,
   joinWarehouseByIdAndKey,
   submitJoinWarehouse,
   handleDbConnectionFailure
@@ -363,6 +364,30 @@ export async function leaveCurrentWarehouse() {
   if (left) {
     closeModal('warehouseModal');
     showToast(formatText('leftWarehouseMsg', { warehouse: wh.name }), 'success');
+  }
+}
+
+export async function removeWarehouseMember(memberUid, memberEmail = '') {
+  if (!requireOnlineAndSignedIn()) return;
+  const wh = getActiveWarehouse();
+  if (!wh) return;
+
+  if (!isWarehouseOwner(wh)) {
+    showToast(t('ownerOnlyKeyError'), 'error');
+    return;
+  }
+
+  if (!memberUid && !memberEmail) return;
+  if (memberUid && (memberUid === wh.ownerUid || memberUid === state.currentUser?.uid)) return;
+
+  const displayTarget = memberEmail || memberUid;
+  if (!confirm(formatText('removeMemberConfirm', { member: displayTarget, warehouse: wh.name }))) {
+    return;
+  }
+
+  const removed = await removeWarehouseMemberFromCloud(wh.id, memberUid, memberEmail);
+  if (removed) {
+    showToast(formatText('memberRemovedMsg', { member: displayTarget, warehouse: wh.name }), 'success');
   }
 }
 

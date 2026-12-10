@@ -34,7 +34,8 @@ import {
   parseInviteInput,
   syncItemDiffHighlights,
   syncListDiffHighlights,
-  applyActiveSyncHighlightsToDom
+  applyActiveSyncHighlightsToDom,
+  markLocalMutation
 } from './state.js';
 import { t, formatText } from './i18n.js';
 import {
@@ -43,6 +44,7 @@ import {
   renderSidebarLists,
   updateAuthUI,
   updateDbConnectionUI,
+  updateWarehouseBadgeUI,
   showToast,
   openModal,
   closeModal
@@ -542,6 +544,49 @@ export async function leaveSharedWarehouse(whId) {
     return true;
   } catch (err) {
     console.error('Leave warehouse failed:', err);
+    handleDbConnectionFailure(err);
+    showToast(formatText('syncErrorMsg', { error: err.message }), 'error');
+    return false;
+  }
+}
+
+export async function removeWarehouseMemberFromCloud(whId, memberUid, memberEmail = '') {
+  const user = state.currentUser;
+  const wh = state.warehouses.find(w => w.id === whId);
+  if (!user || !firestore || !state.isDbOnline) {
+    showToast(t('offlineActionBlockedError'), 'error');
+    return false;
+  }
+  if (!wh || wh.ownerUid !== user.uid) {
+    return false;
+  }
+  if (!memberUid && !memberEmail) return false;
+  if (memberUid && memberUid === wh.ownerUid) return false;
+
+  try {
+    const whRef = doc(firestore, 'warehouses', whId);
+    const updates = { updatedAt: Date.now() };
+    if (memberUid) {
+      updates.memberUids = arrayRemove(memberUid);
+    }
+    if (memberEmail) {
+      updates.memberEmails = arrayRemove(memberEmail);
+    }
+
+    markLocalMutation(whId);
+    await updateDoc(whRef, updates);
+
+    if (memberUid && Array.isArray(wh.memberUids)) {
+      wh.memberUids = wh.memberUids.filter(u => u !== memberUid);
+    }
+    if (memberEmail && Array.isArray(wh.memberEmails)) {
+      wh.memberEmails = wh.memberEmails.filter(e => e !== memberEmail);
+    }
+    updateWarehouseBadgeUI();
+
+    return true;
+  } catch (err) {
+    console.error('Remove warehouse member failed:', err);
     handleDbConnectionFailure(err);
     showToast(formatText('syncErrorMsg', { error: err.message }), 'error');
     return false;
