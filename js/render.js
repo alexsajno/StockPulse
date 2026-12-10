@@ -137,6 +137,7 @@ function syncInteractiveControlsDisabledState() {
 
 export function updateAuthUI() {
   const user = state.currentUser;
+  const headerLoginBtn = document.getElementById('headerLoginBtn');
   const headerLoginLabel = document.getElementById('headerLoginLabel');
   const headerAvatar = document.getElementById('headerUserAvatar');
   const signedOutPanel = document.getElementById('signedOutPanel');
@@ -144,7 +145,13 @@ export function updateAuthUI() {
 
   if (user) {
     if (headerLoginLabel) {
-      headerLoginLabel.textContent = user.displayName || user.email || t('loginBtn');
+      headerLoginLabel.setAttribute('data-i18n', 'accountBtn');
+      headerLoginLabel.textContent = t('accountBtn');
+    }
+    if (headerLoginBtn) {
+      headerLoginBtn.title = user.displayName
+        ? `${user.displayName} (${user.email || user.uid})`
+        : (user.email || user.uid);
     }
     if (headerAvatar) {
       if (user.photoURL) {
@@ -170,7 +177,13 @@ export function updateAuthUI() {
     }
     if (emailEl) emailEl.textContent = user.email || user.uid;
   } else {
-    if (headerLoginLabel) headerLoginLabel.textContent = t('loginBtn');
+    if (headerLoginLabel) {
+      headerLoginLabel.setAttribute('data-i18n', 'loginBtn');
+      headerLoginLabel.textContent = t('loginBtn');
+    }
+    if (headerLoginBtn) {
+      headerLoginBtn.title = t('loginBtn');
+    }
     if (headerAvatar) {
       headerAvatar.innerHTML = `<svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/></svg>`;
     }
