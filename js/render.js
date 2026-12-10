@@ -3,6 +3,7 @@ import {
   uiState,
   escapeHtml,
   getActiveWarehouse,
+  isWarehouseOwner,
   getSortedWarehouseLocations
 } from './state.js';
 import { t, formatText, applyTranslations } from './i18n.js';
@@ -27,6 +28,8 @@ export function checkEnvironmentWarnings() {
   const banner = document.getElementById('environmentBanner');
   const text = document.getElementById('environmentBannerText');
 
+  if (!banner || !text) return;
+
   if (proto === 'file:' || proto === 'content:') {
     text.innerHTML = t('envLocalFileWarning');
     banner.classList.remove('hidden');
@@ -36,20 +39,121 @@ export function checkEnvironmentWarnings() {
   }
 }
 
-export function updateAuthUI() {
-  const user = state.currentUser;
+export function updateDbConnectionUI() {
+  const online = Boolean(state.isDbOnline && navigator.onLine);
   const dot = document.getElementById('cloudDot');
   const statusLabel = document.getElementById('cloudStatusLabel');
+  const modalHeaderDot = document.getElementById('cloudModalHeaderDot');
+  const modalDbStatus = document.getElementById('modalDbConnectionStatus');
+  const offlineOverlay = document.getElementById('dbOfflineOverlay');
+  const offlineText = document.getElementById('dbOfflineOverlayText');
+
+  const statusText = online ? t('dbOnlineLabel') : t('dbOfflineLabel');
+
+  if (dot) {
+    dot.className = `w-2 h-2 rounded-full inline-block shrink-0 ${online ? 'bg-emerald-400' : 'bg-rose-500'}`;
+  }
+  if (statusLabel) {
+    statusLabel.textContent = statusText;
+    statusLabel.className = `truncate font-medium ${online ? 'text-emerald-300' : 'text-rose-300'}`;
+  }
+  if (modalHeaderDot) {
+    modalHeaderDot.className = `w-2.5 h-2.5 rounded-full ${online ? 'bg-emerald-500' : 'bg-rose-500'}`;
+  }
+  if (modalDbStatus) {
+    modalDbStatus.textContent = statusText;
+    modalDbStatus.className = `text-xs font-bold ${online ? 'text-emerald-700' : 'text-rose-700'}`;
+  }
+
+  // Only show blocking offline overlay when signed in and connection is lost
+  if (offlineOverlay) {
+    const shouldBlockOffline = Boolean(state.currentUser && !online);
+    if (shouldBlockOffline) {
+      if (offlineText) offlineText.textContent = t('dbDisconnectedBlockingMsg');
+      offlineOverlay.classList.remove('hidden');
+      offlineOverlay.classList.add('flex');
+    } else {
+      offlineOverlay.classList.add('hidden');
+      offlineOverlay.classList.remove('flex');
+    }
+  }
+
+  syncInteractiveControlsDisabledState();
+}
+
+function isUserSignedIn() {
+  if (state.currentUser) return true;
+  const signedInPanel = document.getElementById('signedInPanel');
+  return Boolean(signedInPanel && !signedInPanel.classList.contains('hidden'));
+}
+
+function syncInteractiveControlsDisabledState() {
+  const isOffline = !(state.isDbOnline && navigator.onLine);
+  const signedIn = isUserSignedIn();
+  const isSignedOut = !signedIn;
+  const shouldDisableWorkspace = isSignedOut || (signedIn && isOffline);
+
+  const mainEl = document.querySelector('main');
+  if (mainEl) {
+    mainEl.setAttribute('aria-disabled', String(shouldDisableWorkspace));
+    mainEl.classList.toggle('opacity-50', shouldDisableWorkspace);
+    mainEl.classList.toggle('pointer-events-none', shouldDisableWorkspace);
+  }
+
+  // Keep #headerLoginBtn, #footerMoreMenu, and #langMenuSelect usable even when signed out
+  const sidebarControls = document.querySelectorAll(
+    '#sidebar select:not(#langMenuSelect), #sidebar button:not(#headerLoginBtn):not(#footerMenuBtn):not(#footerMoreMenu button), #sidebar input'
+  );
+  sidebarControls.forEach(el => {
+    if (shouldDisableWorkspace) {
+      if (el.dataset.prevDisabled === undefined) {
+        el.dataset.prevDisabled = el.disabled ? '1' : '0';
+      }
+      el.disabled = true;
+    } else {
+      if (el.id !== 'deleteWarehouseBtn') {
+        el.disabled = el.dataset.prevDisabled === '1';
+      }
+      delete el.dataset.prevDisabled;
+    }
+  });
+
+  const langSelect = document.getElementById('langMenuSelect');
+  if (langSelect) {
+    langSelect.disabled = !navigator.onLine;
+  }
+
+  const loginBtn = document.getElementById('headerLoginBtn');
+  if (loginBtn) {
+    loginBtn.disabled = !navigator.onLine;
+  }
+
+  // Always keep login/account modal controls enabled when browser is online
+  document.querySelectorAll('#cloudModal button, #cloudModal input, #cloudModal summary').forEach(el => {
+    if (!navigator.onLine) {
+      el.disabled = true;
+    } else if (el.id !== 'authEmail' && el.id !== 'authPass') {
+      el.disabled = false;
+    }
+  });
+
+  const fieldsBtn = document.getElementById('manageFieldsBtn');
+  if (fieldsBtn) {
+    const allowed = Boolean(!shouldDisableWorkspace && state.isSchemaAdmin);
+    fieldsBtn.classList.toggle('hidden', !state.isSchemaAdmin);
+    fieldsBtn.disabled = !allowed;
+  }
+}
+
+export function updateAuthUI() {
+  const user = state.currentUser;
   const headerLoginLabel = document.getElementById('headerLoginLabel');
   const headerAvatar = document.getElementById('headerUserAvatar');
-
   const pill = document.getElementById('authStatusPill');
   const signedOutPanel = document.getElementById('signedOutPanel');
   const signedInPanel = document.getElementById('signedInPanel');
 
   if (user) {
-    dot.className = 'w-2 h-2 rounded-full bg-emerald-400 inline-block shrink-0';
-    statusLabel.textContent = t('connectedToCloud');
     if (headerLoginLabel) {
       headerLoginLabel.textContent = user.displayName || user.email || t('loginBtn');
     }
@@ -61,60 +165,108 @@ export function updateAuthUI() {
       }
     }
 
-    pill.textContent = t('signedInBadge');
-    pill.className = 'px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800';
-    signedOutPanel.classList.add('hidden');
-    signedInPanel.classList.remove('hidden');
-    document.getElementById('signedInName').textContent = user.displayName || t('defaultMemberName');
-    document.getElementById('signedInEmail').textContent = user.email || user.uid;
+    if (pill) {
+      pill.removeAttribute('data-i18n');
+      pill.textContent = t('signedInBadge');
+      pill.className = 'px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800';
+    }
+    if (signedOutPanel) signedOutPanel.classList.add('hidden');
+    if (signedInPanel) signedInPanel.classList.remove('hidden');
+
+    const nameEl = document.getElementById('signedInName');
+    const emailEl = document.getElementById('signedInEmail');
+    if (nameEl) nameEl.textContent = user.displayName || t('defaultMemberName');
+    if (emailEl) emailEl.textContent = user.email || user.uid;
   } else {
-    dot.className = 'w-2 h-2 rounded-full bg-amber-400 inline-block shrink-0';
-    statusLabel.textContent = t('localOfflineMode');
     if (headerLoginLabel) headerLoginLabel.textContent = t('loginBtn');
     if (headerAvatar) {
       headerAvatar.innerHTML = `<svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/></svg>`;
     }
 
-    pill.textContent = t('notSignedIn');
-    pill.className = 'px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-200 text-slate-700';
-    signedOutPanel.classList.remove('hidden');
-    signedInPanel.classList.add('hidden');
+    if (pill) {
+      pill.setAttribute('data-i18n', 'notSignedIn');
+      pill.textContent = t('notSignedIn');
+      pill.className = 'px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-200 text-slate-700';
+    }
+    if (signedOutPanel) signedOutPanel.classList.remove('hidden');
+    if (signedInPanel) signedInPanel.classList.add('hidden');
   }
+
+  updateDbConnectionUI();
   updateWarehouseBadgeUI();
 }
 
 export function updateWarehouseBadgeUI() {
   const wh = getActiveWarehouse();
-  if (!wh) return;
   const badge = document.getElementById('warehouseSyncBadge');
   const modalBadge = document.getElementById('whModalCloudBadge');
   const membersText = document.getElementById('whModalMembersText');
+  const roleLabel = document.getElementById('whModalRoleText');
+  const leaveBtn = document.getElementById('leaveWarehouseBtn');
 
-  if (wh.cloudSynced) {
-    badge.textContent = t('cloudSharedBadge');
-    badge.className = 'text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-semibold';
-    if (modalBadge) {
-      modalBadge.textContent = t('syncedAndSharedBadge');
-      modalBadge.className = 'text-xs font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800';
+  if (!wh) {
+    if (badge) {
+      badge.textContent = t('noWarehouseBadge');
+      badge.className = 'text-[10px] px-1.5 py-0.5 rounded bg-slate-700 text-slate-300 font-medium';
     }
-  } else {
-    badge.textContent = t('localOnlyBadge');
-    badge.className = 'text-[10px] px-1.5 py-0.5 rounded bg-slate-700 text-slate-300 font-medium';
-    if (modalBadge) {
-      modalBadge.textContent = t('notSyncedYetBadge');
-      modalBadge.className = 'text-xs font-semibold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800';
-    }
+    return;
+  }
+
+  const owner = isWarehouseOwner(wh);
+
+  if (badge) {
+    badge.textContent = owner ? t('ownerBadge') : t('memberBadge');
+    badge.className = owner
+      ? 'text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-semibold'
+      : 'text-[10px] px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-300 font-semibold';
+  }
+
+  if (modalBadge) {
+    modalBadge.textContent = t('liveDbSyncedBadge');
+    modalBadge.className = 'text-xs font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800';
+  }
+
+  if (roleLabel) {
+    roleLabel.textContent = owner ? t('roleOwnerDesc') : t('roleMemberDesc');
+  }
+
+  if (leaveBtn) {
+    leaveBtn.classList.toggle('hidden', owner);
   }
 
   if (membersText) {
     const count = (wh.memberUids || []).length;
     const emails = (wh.memberEmails || []).join(', ');
-    membersText.textContent = count > 0
-      ? formatText('sharedMembersText', {
-          count,
-          members: emails || t('authenticatedUsersLabel')
-        })
-      : t('syncPromptMembersText');
+    membersText.textContent = formatText('sharedMembersText', {
+      count,
+      members: emails || t('authenticatedUsersLabel')
+    });
+  }
+}
+
+export function renderFreshStartState() {
+  const freshStart = document.getElementById('freshStartScreen');
+  const itemsGrid = document.getElementById('itemsGrid');
+  const emptyState = document.getElementById('emptyState');
+
+  const showFresh = Boolean(
+    isUserSignedIn() &&
+    state.isDbOnline &&
+    state.warehousesLoaded &&
+    state.warehouses.length === 0
+  );
+
+  if (freshStart) {
+    freshStart.classList.toggle('hidden', !showFresh);
+    freshStart.classList.toggle('flex', showFresh);
+  }
+
+  if (showFresh) {
+    if (itemsGrid) itemsGrid.innerHTML = '';
+    if (emptyState) {
+      emptyState.classList.add('hidden');
+      emptyState.classList.remove('flex');
+    }
   }
 }
 
@@ -123,23 +275,51 @@ export function renderAll() {
   renderSidebarLists();
   renderLocationFilterDropdown();
   renderHeaderInfo();
-  renderItems();
+  renderFreshStartState();
+  if (!(state.warehousesLoaded && state.warehouses.length === 0)) {
+    renderItems();
+  }
+  syncInteractiveControlsDisabledState();
 }
 
 export function renderWarehouseSelector() {
   const sel = document.getElementById('warehouseSelect');
+  if (!sel) return;
+
   sel.innerHTML = state.warehouses.map(w =>
     `<option value="${escapeHtml(w.id)}" ${w.id === state.activeWarehouseId ? 'selected' : ''}>${escapeHtml(w.name)}</option>`
   ).join('');
 
-  const isLastWarehouse = state.warehouses.length <= 1;
+  const wh = getActiveWarehouse();
+  const owner = isWarehouseOwner(wh);
+  const renameBtn = document.getElementById('renameWarehouseBtn');
+  if (renameBtn) {
+    renameBtn.disabled = !wh || !owner;
+    renameBtn.classList.toggle('opacity-40', !wh || !owner);
+    renameBtn.classList.toggle('cursor-not-allowed', !wh || !owner);
+    renameBtn.title = !wh
+      ? t('renameWarehouseTooltip')
+      : (owner ? t('renameWarehouseTooltip') : t('ownerOnlyRenameError'));
+  }
+
   const delBtn = document.getElementById('deleteWarehouseBtn');
   const delWrap = document.getElementById('deleteWarehouseWrapper');
+  const isLastWarehouse = state.warehouses.length <= 1;
+  const canDelete = Boolean(wh && owner && !isLastWarehouse);
+
   if (delBtn) {
-    delBtn.disabled = isLastWarehouse;
+    delBtn.disabled = !canDelete;
   }
   if (delWrap) {
-    delWrap.title = isLastWarehouse ? t('deleteWarehouseDisabledTooltip') : t('deleteWarehouseBtn');
+    if (!wh) {
+      delWrap.title = t('deleteWarehouseBtn');
+    } else if (!owner) {
+      delWrap.title = t('deleteWarehouseNotOwnerTooltip');
+    } else if (isLastWarehouse) {
+      delWrap.title = t('deleteWarehouseLastTooltip');
+    } else {
+      delWrap.title = t('deleteWarehouseBtn');
+    }
   }
 
   updateWarehouseBadgeUI();
@@ -191,9 +371,11 @@ export function renderHeaderInfo() {
   const whTitleEl = document.getElementById('viewWarehouseTitle');
   const listSubEl = document.getElementById('viewListSubtitle');
 
-  whTitleEl.textContent = wh ? wh.name : '';
+  whTitleEl.textContent = wh ? wh.name : t('noWarehouseSelectedTitle');
 
-  if (state.activeView === 'alerts') {
+  if (!wh) {
+    listSubEl.textContent = t('createOrJoinPromptSubtitle');
+  } else if (state.activeView === 'alerts') {
     listSubEl.textContent = t('allLowStock');
   } else if (state.activeView === 'all') {
     listSubEl.textContent = t('allWarehouseItems');
@@ -223,6 +405,8 @@ function getUnitStep(unit) {
 }
 
 export function renderItems() {
+  if (state.warehousesLoaded && state.warehouses.length === 0) return;
+
   const whId = state.activeWarehouseId;
   const query = document.getElementById('searchInput').value.trim().toLowerCase();
   const locFilter = document.getElementById('locationFilter').value;
@@ -629,6 +813,9 @@ export function closeModal(id) {
   if (!el) return;
   el.classList.add('hidden');
   el.classList.remove('flex');
+  if (id === 'cloudModal') {
+    syncInteractiveControlsDisabledState();
+  }
 }
 
 export function toggleSidebar(open) {

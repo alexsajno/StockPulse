@@ -1,4 +1,4 @@
-import { GLOBAL_SCHEMA_ID } from './config.js';
+import { MAX_PHOTO_DATA_URL_LENGTH } from './config.js';
 import {
   state,
   uiState,
@@ -6,16 +6,25 @@ import {
   generateAccessKey,
   escapeHtml,
   getActiveWarehouse,
+  isWarehouseOwner,
+  buildWarehouseShareUrl,
   ensureValidActiveView
 } from './state.js';
 import { t, formatText, setCurrentLang, applyTranslations } from './i18n.js';
-import { dbPut, dbDelete, loadInitialData } from './db.js';
 import {
-  attachWarehouseCloudSync,
-  syncDocToCloudForWarehouse,
-  deleteDocFromCloudForWarehouse,
-  syncGlobalFieldsToCloud,
-  updateWarehouseDocInCloud
+  saveWarehouseDoc,
+  updateWarehouseFields,
+  deleteWarehouseWithData,
+  saveSubcollectionDoc,
+  deleteSubcollectionDoc,
+  saveGlobalFieldsSchema
+} from './db.js';
+import {
+  attachActiveWarehouseSubcollections,
+  leaveSharedWarehouse,
+  joinWarehouseByIdAndKey,
+  submitJoinWarehouse,
+  handleDbConnectionFailure
 } from './firebase-sync.js';
 import {
   renderAll,
@@ -33,6 +42,20 @@ import {
 
 let warehouseNameModalMode = 'create'; // 'create' | 'rename'
 let customFieldsDraft = [];
+
+function requireOnlineAndSignedIn() {
+  if (!state.currentUser) {
+    openModal('cloudModal');
+    showToast(t('signInRequiredMsg'), 'info');
+    return false;
+  }
+  if (!state.isDbOnline || !navigator.onLine) {
+    handleDbConnectionFailure(new Error('offline'));
+    showToast(t('offlineActionBlockedError'), 'error');
+    return false;
+  }
+  return true;
+}
 
 function syncWarehouseSubmitButtonState() {
   const input = document.getElementById('warehouseNameInput');
@@ -80,14 +103,17 @@ export function copyAppUrl() {
 
 // ==================== WAREHOUSE ACTIONS ====================
 export async function switchWarehouse(whId) {
+  if (!requireOnlineAndSignedIn()) return;
+  if (!state.warehouses.some(w => w.id === whId)) return;
   state.activeWarehouseId = whId;
   localStorage.setItem('sp_active_wh', whId);
   ensureValidActiveView();
-  attachWarehouseCloudSync();
+  attachActiveWarehouseSubcollections();
   renderAll();
 }
 
 export function createNewWarehousePrompt() {
+  if (!requireOnlineAndSignedIn()) return;
   warehouseNameModalMode = 'create';
   const titleEl = document.getElementById('warehouseNameModalTitle');
   const input = document.getElementById('warehouseNameInput');
@@ -108,10 +134,14 @@ export function createNewWarehousePrompt() {
   setTimeout(() => input?.focus(), 0);
 }
 
-// #4: Rename warehouse directly from the sidebar action bar
 export function renameCurrentWarehousePrompt() {
+  if (!requireOnlineAndSignedIn()) return;
   const wh = getActiveWarehouse();
   if (!wh) return;
+  if (!isWarehouseOwner(wh)) {
+    showToast(t('ownerOnlyRenameError'), 'error');
+    return;
+  }
 
   warehouseNameModalMode = 'rename';
   const titleEl = document.getElementById('warehouseNameModalTitle');
@@ -138,6 +168,7 @@ export function renameCurrentWarehousePrompt() {
 
 export async function submitWarehouseNameForm(event) {
   event.preventDefault();
+  if (!requireOnlineAndSignedIn()) return;
 
   const input = document.getElementById('warehouseNameInput');
   const errEl = document.getElementById('warehouseNameError');
@@ -150,6 +181,7 @@ export async function submitWarehouseNameForm(event) {
   }
 
   const normalizedName = trimmedName.toLowerCase();
+  const user = state.currentUser;
 
   if (warehouseNameModalMode === 'create') {
     const duplicateExists = (state.warehouses || []).some(
@@ -169,21 +201,26 @@ export async function submitWarehouseNameForm(event) {
       id: whId,
       name: trimmedName,
       accessKey: generateAccessKey(),
-      cloudSynced: false,
-      memberUids: [],
-      memberEmails: [],
+      ownerUid: user.uid,
+      memberUids: [user.uid],
+      memberEmails: user.email ? [user.email] : [],
+      cloudSynced: true,
       updatedAt: Date.now()
     };
     const firstList = { id: uid('lst'), warehouseId: whId, name: t('defaultListName'), updatedAt: Date.now() };
     const firstShelf = { id: uid('loc'), warehouseId: whId, name: t('defaultShelfName') };
-    await dbPut('warehouses', newWh);
-    await dbPut('lists', firstList);
-    await dbPut('locations', firstShelf);
-    state.warehouses.push(newWh);
-    state.lists.push(firstList);
-    state.locations.push(firstShelf);
-    closeModal('warehouseNameModal');
-    await switchWarehouse(whId);
+
+    try {
+      await saveWarehouseDoc(newWh);
+      await saveSubcollectionDoc(whId, 'lists', firstList);
+      await saveSubcollectionDoc(whId, 'locations', firstShelf);
+      state.activeWarehouseId = whId;
+      localStorage.setItem('sp_active_wh', whId);
+      closeModal('warehouseNameModal');
+      showToast(formatText('warehouseCreatedMsg', { warehouse: trimmedName }), 'success');
+    } catch (err) {
+      showToast(formatText('syncErrorMsg', { error: err.message }), 'error');
+    }
     return;
   }
 
@@ -192,7 +229,10 @@ export async function submitWarehouseNameForm(event) {
     closeModal('warehouseNameModal');
     return;
   }
-
+  if (!isWarehouseOwner(wh)) {
+    showToast(t('ownerOnlyRenameError'), 'error');
+    return;
+  }
   if (trimmedName === wh.name) {
     closeModal('warehouseNameModal');
     return;
@@ -210,55 +250,120 @@ export async function submitWarehouseNameForm(event) {
     return;
   }
 
-  wh.name = trimmedName;
-  wh.updatedAt = Date.now();
-  await dbPut('warehouses', wh);
-  if (wh.cloudSynced) {
-    await updateWarehouseDocInCloud(wh.id, { name: wh.name, updatedAt: wh.updatedAt });
+  try {
+    const updatedAt = Date.now();
+    await updateWarehouseFields(wh.id, { name: trimmedName, updatedAt });
+    closeModal('warehouseNameModal');
+    showToast(t('warehouseRenamedMsg'), 'success');
+  } catch (err) {
+    showToast(formatText('syncErrorMsg', { error: err.message }), 'error');
   }
-  closeModal('warehouseNameModal');
-  renderAll();
 }
 
-// #4: Share-only Warehouse modal
 export function openWarehouseModal() {
+  if (!requireOnlineAndSignedIn()) return;
   const wh = getActiveWarehouse();
   if (!wh) return;
-  document.getElementById('whAccessKeyInput').value = `${wh.id}::${wh.accessKey}`;
+
+  const shareUrl = buildWarehouseShareUrl(wh.id, wh.accessKey);
+  const urlInput = document.getElementById('whShareLinkInput');
+  const codeInput = document.getElementById('whAccessKeyInput');
+  const regenBtn = document.getElementById('regenerateKeyBtn');
+
+  if (urlInput) urlInput.value = shareUrl;
+  if (codeInput) codeInput.value = `${wh.id}::${wh.accessKey}`;
+  if (regenBtn) {
+    const canRegen = isWarehouseOwner(wh);
+    regenBtn.disabled = !canRegen;
+    regenBtn.classList.toggle('opacity-40', !canRegen);
+    regenBtn.classList.toggle('cursor-not-allowed', !canRegen);
+    regenBtn.title = canRegen ? t('regenerateKey') : t('ownerOnlyKeyError');
+  }
+
   updateWarehouseBadgeUI();
   openModal('warehouseModal');
 }
 
 export async function regenerateWarehouseKey() {
+  if (!requireOnlineAndSignedIn()) return;
   const wh = getActiveWarehouse();
   if (!wh) return;
-  wh.accessKey = generateAccessKey();
-  wh.updatedAt = Date.now();
-  await dbPut('warehouses', wh);
-  document.getElementById('whAccessKeyInput').value = `${wh.id}::${wh.accessKey}`;
-  if (wh.cloudSynced) {
-    await updateWarehouseDocInCloud(wh.id, { accessKey: wh.accessKey, updatedAt: wh.updatedAt });
+  if (!isWarehouseOwner(wh)) {
+    showToast(t('ownerOnlyKeyError'), 'error');
+    return;
   }
-  showToast(t('newKeyGeneratedMsg'), 'success');
+
+  try {
+    const nextKey = generateAccessKey();
+    const updatedAt = Date.now();
+    await updateWarehouseFields(wh.id, { accessKey: nextKey, updatedAt });
+    wh.accessKey = nextKey;
+    const urlInput = document.getElementById('whShareLinkInput');
+    const codeInput = document.getElementById('whAccessKeyInput');
+    if (urlInput) urlInput.value = buildWarehouseShareUrl(wh.id, nextKey);
+    if (codeInput) codeInput.value = `${wh.id}::${nextKey}`;
+    showToast(t('newKeyGeneratedMsg'), 'success');
+  } catch (err) {
+    showToast(formatText('syncErrorMsg', { error: err.message }), 'error');
+  }
+}
+
+export function copyInviteLink() {
+  const urlInput = document.getElementById('whShareLinkInput');
+  const val = urlInput ? urlInput.value : '';
+  if (!val) return;
+  navigator.clipboard.writeText(val);
+  showToast(t('inviteLinkCopiedMsg'), 'success');
 }
 
 export function copyInviteCode() {
-  const val = document.getElementById('whAccessKeyInput').value;
+  const val = document.getElementById('whAccessKeyInput')?.value || '';
+  if (!val) return;
   navigator.clipboard.writeText(val);
   showToast(t('inviteCopiedMsg'), 'success');
 }
 
 export async function deleteCurrentWarehouse() {
-  if (state.warehouses.length <= 1) return;
+  if (!requireOnlineAndSignedIn()) return;
   const wh = getActiveWarehouse();
-  if (!wh || !confirm(formatText('deleteWarehouseConfirm', { warehouse: wh.name }))) return;
-  state.warehouses = state.warehouses.filter(w => w.id !== wh.id);
-  await dbDelete('warehouses', wh.id);
-  await switchWarehouse(state.warehouses[0].id);
-  closeModal('warehouseModal');
+  if (!wh) return;
+
+  if (!isWarehouseOwner(wh)) {
+    showToast(t('deleteWarehouseNotOwnerTooltip'), 'error');
+    return;
+  }
+  if (state.warehouses.length <= 1) {
+    showToast(t('deleteWarehouseLastTooltip'), 'error');
+    return;
+  }
+
+  if (!confirm(formatText('deleteWarehouseConfirm', { warehouse: wh.name }))) return;
+
+  try {
+    await deleteWarehouseWithData(wh.id);
+    closeModal('warehouseModal');
+    showToast(formatText('warehouseDeletedMsg', { warehouse: wh.name }), 'success');
+  } catch (err) {
+    showToast(formatText('syncErrorMsg', { error: err.message }), 'error');
+  }
+}
+
+export async function leaveCurrentWarehouse() {
+  if (!requireOnlineAndSignedIn()) return;
+  const wh = getActiveWarehouse();
+  if (!wh || isWarehouseOwner(wh)) return;
+
+  if (!confirm(formatText('leaveWarehouseConfirm', { warehouse: wh.name }))) return;
+
+  const left = await leaveSharedWarehouse(wh.id);
+  if (left) {
+    closeModal('warehouseModal');
+    showToast(formatText('leftWarehouseMsg', { warehouse: wh.name }), 'success');
+  }
 }
 
 export function openJoinWarehouseModal() {
+  if (!requireOnlineAndSignedIn()) return;
   openModal('joinWarehouseModal');
 }
 
@@ -266,10 +371,14 @@ export function openCloudModal() {
   openModal('cloudModal');
 }
 
-export function copyFirestoreRules() {
-  const rules = document.getElementById('firestoreRulesCode').textContent;
-  navigator.clipboard.writeText(rules);
-  showToast(t('firestoreRulesCopiedMsg'), 'success');
+export async function triggerJoinFromModal() {
+  if (!requireOnlineAndSignedIn()) return;
+  await submitJoinWarehouse(async (joinedWhId) => {
+    state.activeWarehouseId = joinedWhId;
+    localStorage.setItem('sp_active_wh', joinedWhId);
+    attachActiveWarehouseSubcollections();
+    renderAll();
+  });
 }
 
 // ==================== LISTS & NAVIGATION ====================
@@ -280,6 +389,7 @@ export function selectView(view) {
 }
 
 export function openListModal(listId = null) {
+  if (!requireOnlineAndSignedIn()) return;
   const existing = listId ? state.lists.find(l => l.id === listId) : null;
   document.getElementById('listModalTitle').textContent = existing ? t('renameListTitle') : t('addList');
   document.getElementById('editListId').value = existing ? existing.id : '';
@@ -288,73 +398,86 @@ export function openListModal(listId = null) {
 }
 
 export async function saveListForm() {
+  if (!requireOnlineAndSignedIn()) return;
   const name = document.getElementById('listNameInput').value.trim();
-  if (!name) return;
+  const whId = state.activeWarehouseId;
+  if (!name || !whId) return;
+
   const editId = document.getElementById('editListId').value;
 
-  if (editId) {
-    const lst = state.lists.find(l => l.id === editId);
-    if (lst) {
-      lst.name = name;
-      lst.updatedAt = Date.now();
-      await dbPut('lists', lst);
-      await syncDocToCloudForWarehouse(lst.warehouseId, 'lists', lst.id, lst);
+  try {
+    if (editId) {
+      const lst = state.lists.find(l => l.id === editId);
+      if (lst) {
+        const updated = { ...lst, name, updatedAt: Date.now() };
+        await saveSubcollectionDoc(whId, 'lists', updated);
+      }
+    } else {
+      const newList = {
+        id: uid('lst'),
+        warehouseId: whId,
+        name,
+        updatedAt: Date.now()
+      };
+      await saveSubcollectionDoc(whId, 'lists', newList);
+      state.activeView = newList.id;
     }
-  } else {
-    const newList = {
-      id: uid('lst'),
-      warehouseId: state.activeWarehouseId,
-      name,
-      updatedAt: Date.now()
-    };
-    state.lists.push(newList);
-    await dbPut('lists', newList);
-    await syncDocToCloudForWarehouse(newList.warehouseId, 'lists', newList.id, newList);
-    state.activeView = newList.id;
-  }
 
-  closeModal('listModal');
-  renderAll();
+    closeModal('listModal');
+    showToast(t('listSavedMsg'), 'success');
+  } catch (err) {
+    showToast(formatText('syncErrorMsg', { error: err.message }), 'error');
+  }
 }
 
 export async function deleteList(listId) {
+  if (!requireOnlineAndSignedIn()) return;
+  const whId = state.activeWarehouseId;
+  if (!whId) return;
   if (!confirm(t('deleteListConfirm'))) return;
-  const toRemove = state.items.filter(i => i.listId === listId);
-  for (const it of toRemove) {
-    await dbDelete('items', it.id);
-    await deleteDocFromCloudForWarehouse(it.warehouseId, 'items', it.id);
+
+  try {
+    const toRemove = state.items.filter(i => i.warehouseId === whId && i.listId === listId);
+    for (const it of toRemove) {
+      await deleteSubcollectionDoc(whId, 'items', it.id);
+    }
+    await deleteSubcollectionDoc(whId, 'lists', listId);
+    ensureValidActiveView();
+    renderAll();
+    showToast(t('listDeletedMsg'), 'success');
+  } catch (err) {
+    showToast(formatText('syncErrorMsg', { error: err.message }), 'error');
   }
-  state.items = state.items.filter(i => i.listId !== listId);
-  state.lists = state.lists.filter(l => l.id !== listId);
-  await dbDelete('lists', listId);
-  await deleteDocFromCloudForWarehouse(state.activeWarehouseId, 'lists', listId);
-  ensureValidActiveView();
-  renderAll();
 }
 
 // ==================== ITEM CRUD & DRAG/MOVE ====================
 export async function moveItemToSameWarehouseList(itemId, targetListId) {
+  if (!requireOnlineAndSignedIn()) return;
   const item = state.items.find(i => i.id === itemId);
   const targetList = state.lists.find(l => l.id === targetListId);
   if (!item || !targetList || item.listId === targetListId) return;
-  item.listId = targetListId;
-  item.updatedAt = Date.now();
-  await dbPut('items', item);
-  await syncDocToCloudForWarehouse(item.warehouseId, 'items', item.id, item);
-  renderAll();
-  showToast(formatText('movedItemToListMsg', { item: item.name, list: targetList.name }), 'success');
+
+  try {
+    const updated = { ...item, listId: targetListId, updatedAt: Date.now() };
+    await saveSubcollectionDoc(item.warehouseId, 'items', updated);
+    showToast(formatText('movedItemToListMsg', { item: item.name, list: targetList.name }), 'success');
+  } catch (err) {
+    showToast(formatText('syncErrorMsg', { error: err.message }), 'error');
+  }
 }
 
 export async function adjustItemQty(itemId, delta) {
+  if (!requireOnlineAndSignedIn()) return;
   const item = state.items.find(i => i.id === itemId);
   if (!item) return;
+
   const next = Math.max(0, Math.round((Number(item.quantity) + delta) * 1000) / 1000);
-  item.quantity = next;
-  item.updatedAt = Date.now();
-  await dbPut('items', item);
-  await syncDocToCloudForWarehouse(item.warehouseId, 'items', item.id, item);
-  renderSidebarLists();
-  renderItems();
+  try {
+    const updated = { ...item, quantity: next, updatedAt: Date.now() };
+    await saveSubcollectionDoc(item.warehouseId, 'items', updated);
+  } catch (err) {
+    showToast(formatText('syncErrorMsg', { error: err.message }), 'error');
+  }
 }
 
 function resolveCustomFieldInputSpec(fieldType) {
@@ -373,7 +496,10 @@ function resolveCustomFieldInputSpec(fieldType) {
 }
 
 export function openItemModal(itemId = null) {
+  if (!requireOnlineAndSignedIn()) return;
   const whId = state.activeWarehouseId;
+  if (!whId) return;
+
   const whLists = state.lists.filter(l => l.warehouseId === whId);
   const existing = itemId ? state.items.find(i => i.id === itemId) : null;
 
@@ -470,7 +596,12 @@ export function handlePhotoUpload(e) {
       canvas.height = h;
       const ctx = canvas.getContext('2d');
       ctx.drawImage(img, 0, 0, w, h);
-      uiState.currentItemPhotoBase64 = canvas.toDataURL('image/webp', 0.72);
+      const dataUrl = canvas.toDataURL('image/webp', 0.72);
+      if (dataUrl.length > MAX_PHOTO_DATA_URL_LENGTH) {
+        showToast(t('photoTooLargeError'), 'error');
+        return;
+      }
+      uiState.currentItemPhotoBase64 = dataUrl;
       document.getElementById('itemPhotoPreview').src = uiState.currentItemPhotoBase64;
       document.getElementById('itemPhotoPreviewBox').classList.remove('hidden');
     };
@@ -487,7 +618,11 @@ export function clearItemPhoto() {
 
 export async function saveItemForm(e) {
   e.preventDefault();
+  if (!requireOnlineAndSignedIn()) return;
+
   const whId = state.activeWarehouseId;
+  if (!whId) return;
+
   const existingId = document.getElementById('itemId').value;
   const shelfSelect = document.getElementById('itemLocation');
   const locName = shelfSelect.disabled ? '' : (shelfSelect.value || '').trim();
@@ -523,6 +658,12 @@ export async function saveItemForm(e) {
     }
   }
 
+  const photoVal = uiState.currentItemPhotoBase64 || null;
+  if (photoVal && photoVal.length > MAX_PHOTO_DATA_URL_LENGTH) {
+    showToast(t('photoTooLargeError'), 'error');
+    return;
+  }
+
   const itemObj = {
     id: existingId || uid('itm'),
     warehouseId: whId,
@@ -533,39 +674,42 @@ export async function saveItemForm(e) {
     unit: document.getElementById('itemUnit').value || 'pcs',
     minQuantity: Number(document.getElementById('itemMinQty').value) || 0,
     location: locName,
-    photo: uiState.currentItemPhotoBase64,
+    photo: photoVal,
     customValues,
     updatedAt: Date.now()
   };
 
-  await dbPut('items', itemObj);
-  const idx = state.items.findIndex(i => i.id === itemObj.id);
-  if (idx >= 0) state.items[idx] = itemObj;
-  else state.items.push(itemObj);
-
-  await syncDocToCloudForWarehouse(whId, 'items', itemObj.id, itemObj);
-  closeModal('itemModal');
-  renderAll();
-  showToast(existingId ? t('itemUpdatedMsg') : t('itemAddedMsg'), 'success');
+  try {
+    await saveSubcollectionDoc(whId, 'items', itemObj);
+    closeModal('itemModal');
+    showToast(existingId ? t('itemUpdatedMsg') : t('itemAddedMsg'), 'success');
+  } catch (err) {
+    showToast(formatText('syncErrorMsg', { error: err.message }), 'error');
+  }
 }
 
 export async function duplicateItem(itemId) {
+  if (!requireOnlineAndSignedIn()) return;
   const orig = state.items.find(i => i.id === itemId);
   if (!orig) return;
+
   const copy = {
     ...JSON.parse(JSON.stringify(orig)),
     id: uid('itm'),
     name: formatText('copiedItemName', { name: orig.name }),
     updatedAt: Date.now()
   };
-  await dbPut('items', copy);
-  state.items.push(copy);
-  await syncDocToCloudForWarehouse(copy.warehouseId, 'items', copy.id, copy);
-  renderAll();
-  showToast(t('itemDuplicatedMsg'), 'success');
+
+  try {
+    await saveSubcollectionDoc(copy.warehouseId, 'items', copy);
+    showToast(t('itemDuplicatedMsg'), 'success');
+  } catch (err) {
+    showToast(formatText('syncErrorMsg', { error: err.message }), 'error');
+  }
 }
 
 export function openMoveModal(itemId) {
+  if (!requireOnlineAndSignedIn()) return;
   const item = state.items.find(i => i.id === itemId);
   if (!item) return;
   uiState.movingItemId = itemId;
@@ -607,6 +751,7 @@ export function onMoveWarehouseChanged() {
 }
 
 export async function confirmMoveItem() {
+  if (!requireOnlineAndSignedIn()) return;
   const item = state.items.find(i => i.id === uiState.movingItemId);
   if (!item) {
     closeModal('moveModal');
@@ -619,53 +764,51 @@ export async function confirmMoveItem() {
   const shelfSel = document.getElementById('moveTargetShelvingSelect');
   const targetShelf = shelfSel.disabled ? '' : (shelfSel.value || '');
 
-  if (!targetListId) {
-    const newList = { id: uid('lst'), warehouseId: targetWhId, name: t('defaultListName'), updatedAt: Date.now() };
-    state.lists.push(newList);
-    await dbPut('lists', newList);
-    targetListId = newList.id;
+  try {
+    if (!targetListId) {
+      const newList = { id: uid('lst'), warehouseId: targetWhId, name: t('defaultListName'), updatedAt: Date.now() };
+      await saveSubcollectionDoc(targetWhId, 'lists', newList);
+      targetListId = newList.id;
+    }
+
+    const movedItem = {
+      ...item,
+      warehouseId: targetWhId,
+      listId: targetListId,
+      location: targetShelf,
+      updatedAt: Date.now()
+    };
+
+    await saveSubcollectionDoc(targetWhId, 'items', movedItem);
+    if (oldWhId !== targetWhId) {
+      await deleteSubcollectionDoc(oldWhId, 'items', item.id);
+      state.activeWarehouseId = targetWhId;
+      localStorage.setItem('sp_active_wh', targetWhId);
+      state.activeView = targetListId;
+      attachActiveWarehouseSubcollections();
+    }
+
+    closeModal('moveModal');
+    renderAll();
+    showToast(t('itemMovedMsg'), 'success');
+  } catch (err) {
+    showToast(formatText('syncErrorMsg', { error: err.message }), 'error');
   }
-
-  if (oldWhId !== targetWhId) {
-    await deleteDocFromCloudForWarehouse(oldWhId, 'items', item.id);
-    item.warehouseId = targetWhId;
-  }
-
-  item.listId = targetListId;
-  item.location = targetShelf;
-  item.updatedAt = Date.now();
-
-  await dbPut('items', item);
-  await syncDocToCloudForWarehouse(targetWhId, 'items', item.id, item);
-
-  if (oldWhId !== targetWhId) {
-    state.activeWarehouseId = targetWhId;
-    localStorage.setItem('sp_active_wh', targetWhId);
-    state.activeView = targetListId;
-    attachWarehouseCloudSync();
-  }
-
-  closeModal('moveModal');
-  renderAll();
-  showToast(t('itemMovedMsg'), 'success');
 }
 
-// #2: Delete item with immediate UI & DB update + 5-second Undo toast
 export async function deleteItemWithUndo(itemId) {
-  const idx = state.items.findIndex(i => i.id === itemId);
-  if (idx < 0) return;
+  if (!requireOnlineAndSignedIn()) return;
+  const item = state.items.find(i => i.id === itemId);
+  if (!item) return;
 
-  const deletedItem = { ...state.items[idx] };
-  uiState.lastDeletedItem = deletedItem;
-  state.items.splice(idx, 1);
-
-  renderAll();
+  const deletedItem = { ...item };
 
   try {
-    await dbDelete('items', itemId);
-    await deleteDocFromCloudForWarehouse(deletedItem.warehouseId, 'items', itemId);
+    await deleteSubcollectionDoc(deletedItem.warehouseId, 'items', itemId);
+    uiState.lastDeletedItem = deletedItem;
   } catch (err) {
-    console.error('Failed to persist item deletion:', err);
+    showToast(formatText('syncErrorMsg', { error: err.message }), 'error');
+    return;
   }
 
   clearTimeout(uiState.undoTimer);
@@ -685,13 +828,15 @@ export async function deleteItemWithUndo(itemId) {
   if (undoBtn) {
     undoBtn.onclick = async () => {
       if (!uiState.lastDeletedItem) return;
+      if (!requireOnlineAndSignedIn()) return;
       const restored = uiState.lastDeletedItem;
       uiState.lastDeletedItem = null;
-      state.items.push(restored);
-      await dbPut('items', restored);
-      await syncDocToCloudForWarehouse(restored.warehouseId, 'items', restored.id, restored);
-      toast.remove();
-      renderAll();
+      try {
+        await saveSubcollectionDoc(restored.warehouseId, 'items', restored);
+        toast.remove();
+      } catch (err) {
+        showToast(formatText('syncErrorMsg', { error: err.message }), 'error');
+      }
     };
   }
 
@@ -709,9 +854,12 @@ export function openLightbox(itemId) {
   openModal('lightboxModal');
 }
 
-// ==================== SHELVING LOCATIONS MANAGER (#1 Combobox sort) ====================
+// ==================== SHELVING LOCATIONS MANAGER ====================
 export function openShelvingModal() {
+  if (!requireOnlineAndSignedIn()) return;
   const whId = state.activeWarehouseId;
+  if (!whId) return;
+
   state.shelfSortDir = 'nameAsc';
   localStorage.setItem('sp_shelf_sort', 'nameAsc');
 
@@ -739,7 +887,6 @@ export function onNewShelfInputChanged() {
   btn.disabled = inp.value.trim().length === 0;
 }
 
-// #1: Direct selection from sort combobox
 export function onShelfSortChanged(val) {
   state.shelfSortDir = val || 'nameAsc';
   localStorage.setItem('sp_shelf_sort', state.shelfSortDir);
@@ -750,7 +897,7 @@ export function addShelfPreset() {
   const inp = document.getElementById('newShelfInput');
   const name = inp.value.trim();
   const whId = state.activeWarehouseId;
-  if (!name) return;
+  if (!name || !whId) return;
 
   if (uiState.shelvingDraft.some(l => l.name.trim().toLowerCase() === name.toLowerCase())) {
     showToast(t('shelfExistsMsg'), 'info');
@@ -799,7 +946,10 @@ export function cancelShelvingChanges() {
 }
 
 export async function saveShelvingChanges() {
+  if (!requireOnlineAndSignedIn()) return;
   const whId = state.activeWarehouseId;
+  if (!whId) return;
+
   const sanitized = [];
   const seen = new Set();
 
@@ -818,46 +968,44 @@ export async function saveShelvingChanges() {
     sanitized.push({ ...draft, name: trimmed });
   }
 
-  const existingWhLocs = state.locations.filter(l => l.warehouseId === whId);
-  const keptIds = new Set(sanitized.map(d => d.id));
+  try {
+    const existingWhLocs = state.locations.filter(l => l.warehouseId === whId);
+    const keptIds = new Set(sanitized.map(d => d.id));
 
-  for (const oldLoc of existingWhLocs) {
-    if (!keptIds.has(oldLoc.id)) {
-      await dbDelete('locations', oldLoc.id);
-      await deleteDocFromCloudForWarehouse(whId, 'locations', oldLoc.id);
-    }
-  }
-
-  const newWhLocs = [];
-  for (const d of sanitized) {
-    const locRecord = { id: d.id, warehouseId: whId, name: d.name };
-    newWhLocs.push(locRecord);
-    await dbPut('locations', locRecord);
-    await syncDocToCloudForWarehouse(whId, 'locations', locRecord.id, locRecord);
-
-    if (d.originalName !== undefined && d.originalName !== d.name) {
-      const affected = state.items.filter(i => i.warehouseId === whId && i.location === d.originalName);
-      for (const it of affected) {
-        it.location = d.name;
-        it.updatedAt = Date.now();
-        await dbPut('items', it);
-        await syncDocToCloudForWarehouse(whId, 'items', it.id, it);
+    for (const oldLoc of existingWhLocs) {
+      if (!keptIds.has(oldLoc.id)) {
+        await deleteSubcollectionDoc(whId, 'locations', oldLoc.id);
       }
     }
-  }
 
-  state.locations = [
-    ...state.locations.filter(l => l.warehouseId !== whId),
-    ...newWhLocs
-  ];
-  uiState.shelvingDraft = [];
-  closeModal('shelvingModal');
-  renderAll();
-  showToast(t('shelvingSavedMsg'), 'success');
+    for (const d of sanitized) {
+      const locRecord = { id: d.id, warehouseId: whId, name: d.name };
+      await saveSubcollectionDoc(whId, 'locations', locRecord);
+
+      if (d.originalName !== undefined && d.originalName !== d.name) {
+        const affected = state.items.filter(i => i.warehouseId === whId && i.location === d.originalName);
+        for (const it of affected) {
+          await saveSubcollectionDoc(whId, 'items', { ...it, location: d.name, updatedAt: Date.now() });
+        }
+      }
+    }
+
+    uiState.shelvingDraft = [];
+    closeModal('shelvingModal');
+    showToast(t('shelvingSavedMsg'), 'success');
+  } catch (err) {
+    showToast(formatText('syncErrorMsg', { error: err.message }), 'error');
+  }
 }
 
-// ==================== CUSTOM FIELDS (DRAFT UNTIL SAVE) ====================
+// ==================== CUSTOM FIELDS (SCHEMA ADMINS ONLY) ====================
 export function openFieldsModal() {
+  if (!requireOnlineAndSignedIn()) return;
+  if (!state.isSchemaAdmin) {
+    showToast(t('schemaAdminOnlyError'), 'error');
+    return;
+  }
+
   customFieldsDraft = (state.globalFields || []).map(f => ({ ...f }));
   const nameInput = document.getElementById('newFieldName');
   const mandatoryInput = document.getElementById('newFieldMandatory');
@@ -868,6 +1016,7 @@ export function openFieldsModal() {
 }
 
 export function addCustomField() {
+  if (!state.isSchemaAdmin) return;
   const nameInput = document.getElementById('newFieldName');
   const typeSelect = document.getElementById('newFieldType');
   const mandatoryInput = document.getElementById('newFieldMandatory');
@@ -901,6 +1050,7 @@ export function addCustomField() {
 }
 
 export function removeCustomField(fieldId) {
+  if (!state.isSchemaAdmin) return;
   customFieldsDraft = customFieldsDraft.filter(f => f.id !== fieldId);
   renderCustomFieldsManager(customFieldsDraft);
 }
@@ -911,6 +1061,12 @@ export function cancelCustomFieldsChanges() {
 }
 
 export async function saveCustomFieldsChanges() {
+  if (!requireOnlineAndSignedIn()) return;
+  if (!state.isSchemaAdmin) {
+    showToast(t('schemaAdminOnlyError'), 'error');
+    return;
+  }
+
   const seenNames = new Set();
   for (const field of customFieldsDraft) {
     const trimmedName = (field.name || '').trim();
@@ -938,46 +1094,49 @@ export async function saveCustomFieldsChanges() {
   const removedFields = previousFields.filter(pf => !nextFields.some(nf => nf.id === pf.id));
   const newlyAddedFields = nextFields.filter(nf => !previousById.has(nf.id));
 
-  state.globalFields = nextFields;
-  customFieldsDraft = [];
+  try {
+    await saveGlobalFieldsSchema(nextFields);
+    state.globalFields = nextFields;
+    customFieldsDraft = [];
 
-  await dbPut('schema', { scopeId: GLOBAL_SCHEMA_ID, fields: nextFields });
-  await syncGlobalFieldsToCloud();
+    for (const item of state.items) {
+      let itemChanged = false;
+      const nextCustomValues = { ...(item.customValues || {}) };
 
-  // Apply changes to existing items only when Save is confirmed
-  for (const item of state.items) {
-    let itemChanged = false;
-    item.customValues = item.customValues || {};
+      for (const rem of removedFields) {
+        if (Object.prototype.hasOwnProperty.call(nextCustomValues, rem.id)) {
+          delete nextCustomValues[rem.id];
+          itemChanged = true;
+        }
+      }
 
-    for (const rem of removedFields) {
-      if (Object.prototype.hasOwnProperty.call(item.customValues, rem.id)) {
-        delete item.customValues[rem.id];
-        itemChanged = true;
+      for (const added of newlyAddedFields) {
+        if (added.type === 'boolean' && nextCustomValues[added.id] === undefined) {
+          nextCustomValues[added.id] = false;
+          itemChanged = true;
+        }
+      }
+
+      if (itemChanged) {
+        await saveSubcollectionDoc(item.warehouseId, 'items', {
+          ...item,
+          customValues: nextCustomValues,
+          updatedAt: Date.now()
+        });
       }
     }
 
-    for (const added of newlyAddedFields) {
-      if (added.type === 'boolean' && item.customValues[added.id] === undefined) {
-        item.customValues[added.id] = false;
-        itemChanged = true;
-      }
+    if (newlyAddedFields.some(f => f.mandatory && f.type !== 'boolean') && state.items.length > 0) {
+      const firstMandatory = newlyAddedFields.find(f => f.mandatory && f.type !== 'boolean');
+      showToast(formatText('mandatoryFieldBackfillNotice', { field: firstMandatory.name }), 'info');
     }
 
-    if (itemChanged) {
-      item.updatedAt = Date.now();
-      await dbPut('items', item);
-      await syncDocToCloudForWarehouse(item.warehouseId, 'items', item.id, item);
-    }
+    closeModal('fieldsModal');
+    renderItems();
+    showToast(t('fieldsSavedMsg'), 'success');
+  } catch (err) {
+    showToast(formatText('syncErrorMsg', { error: err.message }), 'error');
   }
-
-  if (newlyAddedFields.some(f => f.mandatory && f.type !== 'boolean') && state.items.length > 0) {
-    const firstMandatory = newlyAddedFields.find(f => f.mandatory && f.type !== 'boolean');
-    showToast(formatText('mandatoryFieldBackfillNotice', { field: firstMandatory.name }), 'info');
-  }
-
-  closeModal('fieldsModal');
-  renderItems();
-  showToast(t('fieldsSavedMsg'), 'success');
 }
 
 // ==================== CLIPBOARD & BACKUP EXPORT/IMPORT ====================
@@ -1035,7 +1194,10 @@ export function exportJsonBackup() {
   const payload = {
     exportedAt: new Date().toISOString(),
     app: 'StockPulse',
-    warehouse: wh,
+    warehouse: {
+      id: wh.id,
+      name: wh.name
+    },
     lists: state.lists.filter(l => l.warehouseId === whId),
     items: state.items.filter(i => i.warehouseId === whId),
     locations: state.locations.filter(l => l.warehouseId === whId),
@@ -1049,6 +1211,7 @@ export function exportJsonBackup() {
 }
 
 export async function triggerImportFilePicker() {
+  if (!requireOnlineAndSignedIn()) return;
   if (window.showOpenFilePicker) {
     try {
       const [fileHandle] = await window.showOpenFilePicker({
@@ -1087,6 +1250,7 @@ export function importJsonBackup(e) {
 function processImportedJsonFile(file) {
   const reader = new FileReader();
   reader.onload = async (ev) => {
+    if (!requireOnlineAndSignedIn()) return;
     try {
       const data = JSON.parse(ev.target.result);
       if (!data.warehouse || !Array.isArray(data.items) || !data.warehouse.name || !data.warehouse.name.trim()) {
@@ -1099,10 +1263,16 @@ function processImportedJsonFile(file) {
         w => (w.name || '').trim().toLowerCase() === importedName.toLowerCase()
       );
 
+      if (existingWh && !isWarehouseOwner(existingWh)) {
+        showToast(t('ownerOnlyOverrideError'), 'error');
+        return;
+      }
+
       if (existingWh && !confirm(formatText('importConfirmWarning', { warehouse: importedName }))) {
         return;
       }
 
+      const user = state.currentUser;
       const isOverride = Boolean(existingWh);
       const targetWhId = isOverride ? existingWh.id : uid('wh');
 
@@ -1111,53 +1281,56 @@ function processImportedJsonFile(file) {
         const oldItems = state.items.filter(i => i.warehouseId === targetWhId);
         const oldLocs = state.locations.filter(l => l.warehouseId === targetWhId);
 
-        for (const l of oldLists) {
-          await dbDelete('lists', l.id);
-          await deleteDocFromCloudForWarehouse(targetWhId, 'lists', l.id);
-        }
-        for (const it of oldItems) {
-          await dbDelete('items', it.id);
-          await deleteDocFromCloudForWarehouse(targetWhId, 'items', it.id);
-        }
-        for (const loc of oldLocs) {
-          await dbDelete('locations', loc.id);
-          await deleteDocFromCloudForWarehouse(targetWhId, 'locations', loc.id);
-        }
+        for (const l of oldLists) await deleteSubcollectionDoc(targetWhId, 'lists', l.id);
+        for (const it of oldItems) await deleteSubcollectionDoc(targetWhId, 'items', it.id);
+        for (const loc of oldLocs) await deleteSubcollectionDoc(targetWhId, 'locations', loc.id);
       }
 
-      const wh = isOverride
+      const whDoc = isOverride
         ? {
             ...existingWh,
-            ...data.warehouse,
-            id: targetWhId,
             name: importedName,
-            cloudSynced: Boolean(existingWh.cloudSynced),
             updatedAt: Date.now()
           }
         : {
-            ...data.warehouse,
             id: targetWhId,
             name: importedName,
-            accessKey: data.warehouse.accessKey || generateAccessKey(),
-            cloudSynced: false,
-            memberUids: [],
-            memberEmails: [],
+            accessKey: generateAccessKey(),
+            ownerUid: user.uid,
+            memberUids: [user.uid],
+            memberEmails: user.email ? [user.email] : [],
+            cloudSynced: true,
             updatedAt: Date.now()
           };
-      await dbPut('warehouses', wh);
+
+      await saveWarehouseDoc(whDoc);
 
       for (const l of (data.lists || [])) {
-        await dbPut('lists', { ...l, id: isOverride && l.id ? l.id : uid('lst'), warehouseId: targetWhId });
+        await saveSubcollectionDoc(targetWhId, 'lists', {
+          ...l,
+          id: isOverride && l.id ? l.id : uid('lst'),
+          warehouseId: targetWhId,
+          updatedAt: Date.now()
+        });
       }
       for (const it of (data.items || [])) {
-        await dbPut('items', { ...it, id: isOverride && it.id ? it.id : uid('itm'), warehouseId: targetWhId });
+        await saveSubcollectionDoc(targetWhId, 'items', {
+          ...it,
+          id: isOverride && it.id ? it.id : uid('itm'),
+          warehouseId: targetWhId,
+          updatedAt: Date.now()
+        });
       }
       for (const loc of (data.locations || [])) {
-        await dbPut('locations', { ...loc, id: isOverride && loc.id ? loc.id : uid('loc'), warehouseId: targetWhId });
+        await saveSubcollectionDoc(targetWhId, 'locations', {
+          ...loc,
+          id: isOverride && loc.id ? loc.id : uid('loc'),
+          warehouseId: targetWhId
+        });
       }
 
       const importedFields = data.globalFields || data.customFields;
-      if (Array.isArray(importedFields)) {
+      if (state.isSchemaAdmin && Array.isArray(importedFields)) {
         const existingMap = new Map((state.globalFields || []).map(f => [f.id, f]));
         importedFields.forEach(f => {
           if (f && f.name) {
@@ -1169,13 +1342,16 @@ function processImportedJsonFile(file) {
             });
           }
         });
-        state.globalFields = Array.from(existingMap.values());
-        await dbPut('schema', { scopeId: GLOBAL_SCHEMA_ID, fields: state.globalFields });
-        await syncGlobalFieldsToCloud();
+        const mergedFields = Array.from(existingMap.values());
+        await saveGlobalFieldsSchema(mergedFields);
+        state.globalFields = mergedFields;
       }
 
-      await loadInitialData();
-      await switchWarehouse(targetWhId);
+      state.activeWarehouseId = targetWhId;
+      localStorage.setItem('sp_active_wh', targetWhId);
+      attachActiveWarehouseSubcollections();
+      renderAll();
+
       showToast(
         isOverride
           ? formatText('warehouseOverriddenMsg', { warehouse: importedName })

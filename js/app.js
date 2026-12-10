@@ -1,12 +1,9 @@
 import { applyTranslations } from './i18n.js';
-import { openDB, loadInitialData } from './db.js';
 import {
   initFirebase,
   signInWithGoogle,
   emailSignIn,
-  signOutFirebase,
-  pushWarehouseToCloud,
-  submitJoinWarehouse
+  signOutFirebase
 } from './firebase-sync.js';
 import {
   checkEnvironmentWarnings,
@@ -29,11 +26,13 @@ import {
   submitWarehouseNameForm,
   openWarehouseModal,
   regenerateWarehouseKey,
+  copyInviteLink,
   copyInviteCode,
   deleteCurrentWarehouse,
+  leaveCurrentWarehouse,
   openJoinWarehouseModal,
   openCloudModal,
-  copyFirestoreRules,
+  triggerJoinFromModal,
   selectView,
   openListModal,
   saveListForm,
@@ -68,13 +67,12 @@ import {
   copySingleItemGrocery,
   exportJsonBackup,
   triggerImportFilePicker,
-  importJsonBackup,
+  importJsonBackup
 } from './actions.js';
 
 setMoveItemToSameListCallback(moveItemToSameWarehouseList);
 
-// Expose handlers globally for inline HTML attributes
-Object.assign(window, {
+const globalHandlers = {
   changeLanguage,
   toggleFooterMenu,
   closeFooterMenu,
@@ -86,11 +84,13 @@ Object.assign(window, {
   submitWarehouseNameForm,
   openWarehouseModal,
   regenerateWarehouseKey,
+  copyInviteLink,
   copyInviteCode,
   deleteCurrentWarehouse,
+  leaveCurrentWarehouse,
   openJoinWarehouseModal,
   openCloudModal,
-  copyFirestoreRules,
+  triggerJoinFromModal,
   selectView,
   openListModal,
   saveListForm,
@@ -131,9 +131,26 @@ Object.assign(window, {
   toggleSidebar,
   signInWithGoogle,
   emailSignIn,
-  signOutFirebase,
-  pushWarehouseToCloud,
-  submitJoinWarehouse
+  signOutFirebase
+};
+
+// Expose handlers globally for inline HTML attributes
+Object.assign(window, globalHandlers);
+
+function bindDirectListeners() {
+  const loginBtn = document.getElementById('headerLoginBtn');
+  if (loginBtn && !loginBtn.dataset.boundLoginClick) {
+    loginBtn.dataset.boundLoginClick = '1';
+    loginBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      openCloudModal();
+    });
+  }
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  Object.assign(window, globalHandlers);
+  bindDirectListeners();
 });
 
 document.addEventListener('click', (e) => {
@@ -146,11 +163,11 @@ document.addEventListener('click', (e) => {
   }
 });
 
-async function bootstrap() {
+function bootstrap() {
+  Object.assign(window, globalHandlers);
+  bindDirectListeners();
   checkEnvironmentWarnings();
   applyTranslations();
-  await openDB();
-  await loadInitialData();
   renderAll();
   initFirebase();
 }

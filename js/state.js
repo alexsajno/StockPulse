@@ -3,13 +3,18 @@ export const state = {
   lists: [],
   items: [],
   locations: [],
-  globalFields: [], // Application-level [{ id, name, type }]
-  // #4: 'countAsc' | 'countDesc' | 'nameAsc' | 'nameDesc'
+  globalFields: [], // Application-level [{ id, name, type, mandatory }]
   shelfSortDir: localStorage.getItem('sp_shelf_sort') || 'nameAsc',
   activeWarehouseId: localStorage.getItem('sp_active_wh') || null,
   activeView: 'all', // 'all' | 'alerts' | listId
   currentUser: null,
-  cloudListeners: []
+  authInitialized: false,
+  isDbOnline: false,
+  isSchemaAdmin: false,
+  warehousesLoaded: false,
+  pendingJoinInvite: null, // { warehouseId, accessKey } parsed from URL ?join=&key=
+  globalListeners: [],
+  warehouseListeners: []
 };
 
 export const uiState = {
@@ -34,17 +39,84 @@ export function generateAccessKey() {
 export function escapeHtml(str) {
   if (str === null || str === undefined) return '';
   const map = {
-    '\x26': '\x26amp;',
-    '\x3c': '\x26lt;',
-    '\x3e': '\x26gt;',
-    '\x22': '\x26quot;',
-    '\x27': '\x26#039;'
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;'
   };
-  return String(str).replace(/[\x26\x3c\x3e\x22\x27]/g, ch => map[ch]);
+  return String(str).replace(/[&<>"']/g, ch => map[ch]);
 }
 
 export function getActiveWarehouse() {
+  if (!state.warehouses.length) return null;
   return state.warehouses.find(w => w.id === state.activeWarehouseId) || state.warehouses[0];
+}
+
+export function isWarehouseOwner(wh = getActiveWarehouse()) {
+  if (!wh || !state.currentUser) return false;
+  return wh.ownerUid === state.currentUser.uid;
+}
+
+export function buildWarehouseShareUrl(whId, accessKey) {
+  const url = new URL(window.location.href);
+  url.search = '';
+  url.hash = '';
+  url.searchParams.set('join', whId);
+  url.searchParams.set('key', accessKey);
+  return url.toString();
+}
+
+export function parseInviteInput(rawInput) {
+  const raw = (rawInput || '').trim();
+  if (!raw) return null;
+
+  // Support full share URLs (?join=<whId>&key=<accessKey>)
+  if (raw.startsWith('http://') || raw.startsWith('https://') || raw.includes('join=')) {
+    try {
+      const url = new URL(raw, window.location.origin);
+      const warehouseId = (url.searchParams.get('join') || '').trim();
+      const accessKey = (url.searchParams.get('key') || '').trim();
+      if (warehouseId && accessKey) {
+        return { warehouseId, accessKey };
+      }
+    } catch (_) {
+      // Fall through to legacy delimiter check
+    }
+  }
+
+  // Also support legacy warehouseId::accessKey format
+  if (raw.includes('::')) {
+    const [warehouseId, accessKey] = raw.split('::').map(s => s.trim());
+    if (warehouseId && accessKey) {
+      return { warehouseId, accessKey };
+    }
+  }
+
+  return null;
+}
+
+export function extractJoinParamsFromCurrentUrl() {
+  try {
+    const url = new URL(window.location.href);
+    const warehouseId = (url.searchParams.get('join') || '').trim();
+    const accessKey = (url.searchParams.get('key') || '').trim();
+    if (warehouseId && accessKey) {
+      return { warehouseId, accessKey };
+    }
+  } catch (_) {}
+  return null;
+}
+
+export function clearJoinParamsFromCurrentUrl() {
+  try {
+    const url = new URL(window.location.href);
+    if (url.searchParams.has('join') || url.searchParams.has('key')) {
+      url.searchParams.delete('join');
+      url.searchParams.delete('key');
+      window.history.replaceState({}, document.title, url.toString());
+    }
+  } catch (_) {}
 }
 
 export function getSortedWarehouseLocations(whId, dir = 'asc') {
@@ -63,4 +135,15 @@ export function ensureValidActiveView() {
       state.activeView = whLists.length ? whLists[0].id : 'all';
     }
   }
+}
+
+export function resetAppDataState() {
+  state.warehouses = [];
+  state.lists = [];
+  state.items = [];
+  state.locations = [];
+  state.globalFields = [];
+  state.isSchemaAdmin = false;
+  state.warehousesLoaded = false;
+  state.activeView = 'all';
 }
