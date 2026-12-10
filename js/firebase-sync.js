@@ -12,7 +12,6 @@ import {
   initializeFirestore,
   memoryLocalCache,
   doc,
-  getDoc,
   getDocFromServer,
   updateDoc,
   collection,
@@ -26,16 +25,22 @@ import {
 import { EMBEDDED_FIREBASE_CONFIG } from './config.js';
 import {
   state,
+  uiState,
   getActiveWarehouse,
   ensureValidActiveView,
   resetAppDataState,
+  extractJoinParamsFromCurrentUrl,
+  clearJoinParamsFromCurrentUrl,
   parseInviteInput,
-  clearJoinParamsFromCurrentUrl
+  syncItemDiffHighlights,
+  syncListDiffHighlights,
+  applyActiveSyncHighlightsToDom
 } from './state.js';
 import { t, formatText } from './i18n.js';
 import {
   renderAll,
   renderItems,
+  renderSidebarLists,
   updateAuthUI,
   updateDbConnectionUI,
   showToast,
@@ -54,6 +59,62 @@ const NETWORK_ERROR_CODES = new Set([
   'cancelled',
   'failed-precondition'
 ]);
+
+function renderWithHighlights() {
+  renderAll();
+  requestAnimationFrame(() => applyActiveSyncHighlightsToDom());
+}
+
+function highlightParentListsForItems(prevWhItems, nextWhItems) {
+  if (!prevWhItems || prevWhItems.length === 0) return;
+
+  const prevById = new Map(prevWhItems.map(i => [i.id, i]));
+  const nextById = new Map(nextWhItems.map(i => [i.id, i]));
+  const affectedListIds = new Set();
+
+  for (const [id, nextItem] of nextById.entries()) {
+    const prevItem = prevById.get(id);
+    const isNew = !prevItem;
+    const isChanged = prevItem && (
+      prevItem.name !== nextItem.name ||
+      prevItem.listId !== nextItem.listId ||
+      prevItem.location !== nextItem.location ||
+      Number(prevItem.quantity ?? 0) !== Number(nextItem.quantity ?? 0) ||
+      Number(prevItem.minQuantity ?? 0) !== Number(nextItem.minQuantity ?? 0) ||
+      (prevItem.updatedAt ?? 0) !== (nextItem.updatedAt ?? 0)
+    );
+
+    if ((isNew || isChanged) && nextItem.listId) {
+      const now = Date.now();
+      const itemExpiresAt = uiState.recentLocalMutations.get(String(id));
+      const listExpiresAt = uiState.recentLocalMutations.get(String(nextItem.listId));
+      const isLocalItemChange = typeof itemExpiresAt === 'number' && now <= itemExpiresAt;
+      const isLocalListChange = typeof listExpiresAt === 'number' && now <= listExpiresAt;
+
+      if (!isLocalItemChange && !isLocalListChange) {
+        affectedListIds.add(nextItem.listId);
+      }
+    }
+  }
+
+  if (affectedListIds.size === 0) return;
+
+  for (const listId of affectedListIds) {
+    uiState.highlightedListIds.add(listId);
+    const key = `list:${listId}`;
+    if (!uiState.highlightTimers.has(key)) {
+      uiState.highlightStartedAt.set(listId, Date.now());
+      const timer = setTimeout(() => {
+        uiState.highlightTimers.delete(key);
+        uiState.highlightStartedAt.delete(listId);
+        uiState.highlightedListIds.delete(listId);
+        renderSidebarLists();
+        requestAnimationFrame(() => applyActiveSyncHighlightsToDom());
+      }, 2150);
+      uiState.highlightTimers.set(key, timer);
+    }
+  }
+}
 
 export function setDbOnlineStatus(online) {
   const next = Boolean(online && navigator.onLine);
@@ -77,7 +138,6 @@ export async function verifyServerConnection() {
     return false;
   }
   if (!state.currentUser) {
-    // Before sign-in, rely on browser online status for login screen availability
     setDbOnlineStatus(navigator.onLine);
     return navigator.onLine;
   }
@@ -87,7 +147,6 @@ export async function verifyServerConnection() {
     return true;
   } catch (err) {
     if (err && err.code === 'permission-denied') {
-      // Server responded (rules evaluated) -> DB connection itself is online
       setDbOnlineStatus(true);
       return true;
     }
@@ -124,6 +183,7 @@ function startConnectionHealthMonitor() {
 
 export function initFirebase() {
   try {
+    state.pendingJoinInvite = extractJoinParamsFromCurrentUrl();
     firebaseApp = initializeApp(EMBEDDED_FIREBASE_CONFIG);
     auth = getAuth(firebaseApp);
     firestore = initializeFirestore(firebaseApp, {
@@ -148,7 +208,7 @@ export function initFirebase() {
           clearJoinParamsFromCurrentUrl();
           await joinWarehouseByIdAndKey(pending.warehouseId, pending.accessKey);
         }
-      }else {
+      } else {
         detachAllCloudListeners();
         resetAppDataState();
         state.isDbOnline = false;
@@ -241,7 +301,6 @@ export function attachUserCloudSync() {
   const user = state.currentUser;
   const userEmailLower = (user.email || '').trim().toLowerCase();
 
-  // 1. Listen to meta/schemaAdmins to determine if signed-in user can edit global custom fields
   const unsubAdmins = onSnapshot(
     doc(firestore, 'meta', 'schemaAdmins'),
     (snap) => {
@@ -252,7 +311,7 @@ export function attachUserCloudSync() {
       } else {
         state.isSchemaAdmin = false;
       }
-      renderAll();
+      renderWithHighlights();
     },
     (err) => {
       console.warn('schemaAdmins snapshot error:', err);
@@ -261,13 +320,13 @@ export function attachUserCloudSync() {
     }
   );
 
-  // 2. Listen to meta/globalFields (application-wide custom fields)
   const unsubGlobalFields = onSnapshot(
     doc(firestore, 'meta', 'globalFields'),
     (snap) => {
       setDbOnlineStatus(true);
       state.globalFields = snap.exists() ? (snap.data().fields || []) : [];
       renderItems();
+      requestAnimationFrame(() => applyActiveSyncHighlightsToDom());
     },
     (err) => {
       console.warn('globalFields snapshot error:', err);
@@ -275,7 +334,6 @@ export function attachUserCloudSync() {
     }
   );
 
-  // 3. Listen to all warehouses where current user is a member
   const whQuery = query(
     collection(firestore, 'warehouses'),
     where('memberUids', 'array-contains', user.uid)
@@ -302,15 +360,11 @@ export function attachUserCloudSync() {
         return;
       }
 
-      if (!state.activeWarehouseId || !state.warehouses.some(w => w.id === state.activeWarehouseId)) {
-        state.activeWarehouseId = state.warehouses[0].id;
-        localStorage.setItem('sp_active_wh', state.activeWarehouseId);
-      }
-
-      if (prevActiveId !== state.activeWarehouseId || state.warehouseListeners.length === 0) {
+      const activeWh = getActiveWarehouse();
+      if (prevActiveId !== activeWh.id || state.warehouseListeners.length === 0) {
         attachActiveWarehouseSubcollections();
       } else {
-        renderAll();
+        renderWithHighlights();
       }
     },
     (err) => {
@@ -334,17 +388,27 @@ export function attachActiveWarehouseSubcollections() {
   }
 
   const whId = wh.id;
+  state.activeWarehouseId = whId;
+  localStorage.setItem('sp_active_wh', whId);
 
   const unsubLists = onSnapshot(
     collection(firestore, 'warehouses', whId, 'lists'),
     (snap) => {
       setDbOnlineStatus(true);
-      state.lists = snap.docs.map(d => ({ id: d.id, ...d.data(), warehouseId: whId }));
+      const nextWhLists = snap.docs.map(d => ({ id: d.id, ...d.data(), warehouseId: whId }));
+      state.lists = [
+        ...state.lists.filter(l => l.warehouseId !== whId),
+        ...nextWhLists
+      ];
+      syncListDiffHighlights(nextWhLists, whId, () => {
+        renderSidebarLists();
+        requestAnimationFrame(() => applyActiveSyncHighlightsToDom());
+      });
       ensureValidActiveView();
-      renderAll();
+      renderWithHighlights();
     },
     (err) => {
-      console.warn('Lists snapshot error:', err);
+      console.error('Lists snapshot error:', err);
       handleDbConnectionFailure(err);
     }
   );
@@ -353,11 +417,21 @@ export function attachActiveWarehouseSubcollections() {
     collection(firestore, 'warehouses', whId, 'items'),
     (snap) => {
       setDbOnlineStatus(true);
-      state.items = snap.docs.map(d => ({ id: d.id, ...d.data(), warehouseId: whId }));
-      renderAll();
+      const prevWhItems = state.items.filter(i => i.warehouseId === whId);
+      const nextWhItems = snap.docs.map(d => ({ id: d.id, ...d.data(), warehouseId: whId }));
+      state.items = [
+        ...state.items.filter(i => i.warehouseId !== whId),
+        ...nextWhItems
+      ];
+      syncItemDiffHighlights(nextWhItems, whId, () => {
+        renderItems();
+        requestAnimationFrame(() => applyActiveSyncHighlightsToDom());
+      });
+      highlightParentListsForItems(prevWhItems, nextWhItems);
+      renderWithHighlights();
     },
     (err) => {
-      console.warn('Items snapshot error:', err);
+      console.error('Items snapshot error:', err);
       handleDbConnectionFailure(err);
     }
   );
@@ -366,11 +440,14 @@ export function attachActiveWarehouseSubcollections() {
     collection(firestore, 'warehouses', whId, 'locations'),
     (snap) => {
       setDbOnlineStatus(true);
-      state.locations = snap.docs.map(d => ({ id: d.id, ...d.data(), warehouseId: whId }));
-      renderAll();
+      state.locations = [
+        ...state.locations.filter(l => l.warehouseId !== whId),
+        ...snap.docs.map(d => ({ id: d.id, ...d.data(), warehouseId: whId }))
+      ];
+      renderWithHighlights();
     },
     (err) => {
-      console.warn('Locations snapshot error:', err);
+      console.error('Locations snapshot error:', err);
       handleDbConnectionFailure(err);
     }
   );

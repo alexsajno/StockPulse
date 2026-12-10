@@ -4,7 +4,8 @@ import {
   escapeHtml,
   getActiveWarehouse,
   isWarehouseOwner,
-  getSortedWarehouseLocations
+  getSortedWarehouseLocations,
+  applyActiveSyncHighlightsToDom
 } from './state.js';
 import { t, formatText, applyTranslations } from './i18n.js';
 
@@ -43,7 +44,6 @@ export function updateDbConnectionUI() {
   const online = Boolean(state.isDbOnline && navigator.onLine);
   const dot = document.getElementById('cloudDot');
   const statusLabel = document.getElementById('cloudStatusLabel');
-  const modalHeaderDot = document.getElementById('cloudModalHeaderDot');
   const offlineOverlay = document.getElementById('dbOfflineOverlay');
   const offlineText = document.getElementById('dbOfflineOverlayText');
 
@@ -55,9 +55,6 @@ export function updateDbConnectionUI() {
   if (statusLabel) {
     statusLabel.textContent = statusText;
     statusLabel.className = `truncate font-medium ${online ? 'text-emerald-300' : 'text-rose-300'}`;
-  }
-  if (modalHeaderDot) {
-    modalHeaderDot.className = `w-2.5 h-2.5 rounded-full ${online ? 'bg-emerald-500' : 'bg-rose-500'}`;
   }
 
   // Only show blocking offline overlay when signed in and connection is lost
@@ -106,9 +103,7 @@ function syncInteractiveControlsDisabledState() {
       }
       el.disabled = true;
     } else {
-      if (el.id !== 'deleteWarehouseBtn') {
-        el.disabled = el.dataset.prevDisabled === '1';
-      }
+      el.disabled = el.dataset.prevDisabled === '1';
       delete el.dataset.prevDisabled;
     }
   });
@@ -191,17 +186,27 @@ export function updateAuthUI() {
 export function updateWarehouseBadgeUI() {
   const wh = getActiveWarehouse();
   const badge = document.getElementById('warehouseSyncBadge');
-  const modalBadge = document.getElementById('whModalCloudBadge');
-  const membersText = document.getElementById('whModalMembersText');
+  const modalTitle = document.querySelector('#warehouseModal h3');
   const roleLabel = document.getElementById('whModalRoleText');
-  const leaveBtn = document.getElementById('leaveWarehouseBtn');
+  const membersHeading = document.getElementById('whModalMembersHeading');
+  const membersList = document.getElementById('whModalMembersList');
+  const leaveFooter = document.getElementById('leaveWarehouseFooter');
 
   if (!wh) {
     if (badge) {
       badge.textContent = t('noWarehouseBadge');
       badge.className = 'text-[10px] px-1.5 py-0.5 rounded bg-slate-700 text-slate-300 font-medium';
     }
+    if (modalTitle) {
+      modalTitle.setAttribute('data-i18n', 'shareWarehouseTooltip');
+      modalTitle.textContent = t('shareWarehouseTooltip');
+    }
     return;
+  }
+
+  if (modalTitle) {
+    modalTitle.removeAttribute('data-i18n');
+    modalTitle.textContent = formatText('shareWarehouseTitle', { name: wh.name });
   }
 
   const owner = isWarehouseOwner(wh);
@@ -213,26 +218,35 @@ export function updateWarehouseBadgeUI() {
       : 'text-[10px] px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-300 font-semibold';
   }
 
-  if (modalBadge) {
-    modalBadge.textContent = t('liveDbSyncedBadge');
-    modalBadge.className = 'text-xs font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800';
-  }
-
   if (roleLabel) {
     roleLabel.textContent = owner ? t('roleOwnerDesc') : t('roleMemberDesc');
   }
 
-  if (leaveBtn) {
-    leaveBtn.classList.toggle('hidden', owner);
+  if (leaveFooter) {
+    leaveFooter.classList.toggle('hidden', owner);
   }
 
-  if (membersText) {
-    const count = (wh.memberUids || []).length;
-    const emails = (wh.memberEmails || []).join(', ');
-    membersText.textContent = formatText('sharedMembersText', {
-      count,
-      members: emails || t('authenticatedUsersLabel')
-    });
+  const count = (wh.memberUids || []).length;
+  const emails = Array.isArray(wh.memberEmails) && wh.memberEmails.length > 0
+    ? wh.memberEmails
+    : [t('authenticatedUsersLabel')];
+
+  if (membersHeading) {
+    const labelPrefix = formatText('sharedMembersText', { count, members: '' })
+      .replace(/[:\s]+$/, '')
+      .trim();
+    membersHeading.textContent = labelPrefix;
+  }
+
+  if (membersList) {
+    membersList.innerHTML = emails
+      .map(email => `
+        <li class="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-white border border-slate-200/80 text-slate-700 font-medium shrink-0">
+          <span class="w-1.5 h-1.5 rounded-full bg-indigo-500 shrink-0"></span>
+          <span class="truncate">${escapeHtml(email)}</span>
+        </li>
+      `)
+      .join('');
   }
 }
 
@@ -284,34 +298,20 @@ export function renderWarehouseSelector() {
 
   const wh = getActiveWarehouse();
   const owner = isWarehouseOwner(wh);
+  const canRename = Boolean(wh && owner);
   const renameBtn = document.getElementById('renameWarehouseBtn');
   if (renameBtn) {
-    renameBtn.disabled = !wh || !owner;
-    renameBtn.classList.toggle('opacity-40', !wh || !owner);
-    renameBtn.classList.toggle('cursor-not-allowed', !wh || !owner);
-    renameBtn.title = !wh
-      ? t('renameWarehouseTooltip')
-      : (owner ? t('renameWarehouseTooltip') : t('ownerOnlyRenameError'));
+    renameBtn.classList.toggle('hidden', !canRename);
+    renameBtn.title = t('renameWarehouseTooltip');
   }
 
-  const delBtn = document.getElementById('deleteWarehouseBtn');
   const delWrap = document.getElementById('deleteWarehouseWrapper');
   const isLastWarehouse = state.warehouses.length <= 1;
   const canDelete = Boolean(wh && owner && !isLastWarehouse);
 
-  if (delBtn) {
-    delBtn.disabled = !canDelete;
-  }
   if (delWrap) {
-    if (!wh) {
-      delWrap.title = t('deleteWarehouseBtn');
-    } else if (!owner) {
-      delWrap.title = t('deleteWarehouseNotOwnerTooltip');
-    } else if (isLastWarehouse) {
-      delWrap.title = t('deleteWarehouseLastTooltip');
-    } else {
-      delWrap.title = t('deleteWarehouseBtn');
-    }
+    delWrap.classList.toggle('hidden', !canDelete);
+    delWrap.title = t('deleteWarehouseBtn');
   }
 
   updateWarehouseBadgeUI();
@@ -336,9 +336,10 @@ export function renderSidebarLists() {
     const listItems = whItems.filter(i => i.listId === lst.id);
     const listAlerts = listItems.filter(i => Number(i.quantity) <= Number(i.minQuantity)).length;
     const isActive = state.activeView === lst.id;
+    const blinkClass = uiState.highlightedListIds?.has(lst.id) ? 'sync-blink' : '';
 
     return `
-      <div data-drop-list-id="${escapeHtml(lst.id)}" class="sidebar-list-drop group flex items-center justify-between rounded-xl px-3 py-2 text-sm font-medium cursor-pointer transition ${isActive ? 'bg-brand-600 text-white' : 'text-slate-300 hover:bg-slate-800 hover:text-white'}" onclick="selectView('${escapeHtml(lst.id)}')">
+      <div data-drop-list-id="${escapeHtml(lst.id)}" class="sidebar-list-drop ${blinkClass} group flex items-center justify-between rounded-xl px-3 py-2 text-sm font-medium cursor-pointer transition ${isActive ? 'bg-brand-600 text-white' : 'text-slate-300 hover:bg-slate-800 hover:text-white'}" onclick="selectView('${escapeHtml(lst.id)}')">
         <span class="truncate flex-1">${escapeHtml(lst.name)}</span>
         <div class="flex items-center gap-1.5 ms-2">
           ${listAlerts > 0 ? `<span class="px-1.5 py-0.2 text-[10px] font-bold rounded-full ${isActive ? 'bg-white text-rose-600' : 'bg-rose-500 text-white'}">${listAlerts}</span>` : ''}
@@ -356,6 +357,7 @@ export function renderSidebarLists() {
   }).join('');
 
   attachSidebarDropTargets();
+  requestAnimationFrame(() => applyActiveSyncHighlightsToDom());
 }
 
 export function renderHeaderInfo() {
@@ -473,6 +475,7 @@ export function renderItems() {
     const isLow = Number(item.quantity) <= Number(item.minQuantity);
     const listObj = state.lists.find(l => l.id === item.listId);
     const step = getUnitStep(item.unit || 'pcs');
+    const blinkClass = uiState.highlightedItemIds?.has(item.id) ? 'sync-blink' : '';
 
     const customChips = customSchema
       .filter(f => {
@@ -505,7 +508,7 @@ export function renderItems() {
 
     return `
       <div class="swipe-wrapper shadow-sm border ${isLow ? 'border-rose-300 bg-rose-50/30' : 'border-slate-200 bg-white'}">
-        <div draggable="true" class="swipe-card p-3.5 ${isLow ? 'bg-rose-50/40' : 'bg-white'} flex flex-col justify-between gap-3 h-full select-none" data-item-id="${escapeHtml(item.id)}">
+        <div draggable="true" class="swipe-card ${blinkClass} p-3.5 ${isLow ? 'bg-rose-50/40' : 'bg-white'} flex flex-col justify-between gap-3 h-full select-none" data-item-id="${escapeHtml(item.id)}">
           <div class="flex items-start gap-3">
             ${item.photo ? `
               <img src="${item.photo}" alt="${escapeHtml(item.name)}" onclick="openLightbox('${escapeHtml(item.id)}')" class="w-16 h-16 rounded-xl object-cover border border-slate-200 shrink-0 cursor-zoom-in" />
@@ -577,6 +580,7 @@ export function renderItems() {
   }).join('');
 
   attachSwipeAndDragHandlers();
+  requestAnimationFrame(() => applyActiveSyncHighlightsToDom());
 }
 
 export function renderShelvingManager() {

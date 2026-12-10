@@ -23,8 +23,185 @@ export const uiState = {
   currentItemPhotoBase64: null,
   movingItemId: null,
   draggedItemId: null,
-  shelvingDraft: [] // [{ id, warehouseId, name, originalName, isNew }]
+  shelvingDraft: [], // [{ id, warehouseId, name, originalName, isNew }]
+  prevItemSnapshots: null, // Map<whId, Map<itemId, signature>>
+  prevListSnapshots: null, // Map<whId, Map<listId, signature>>
+  highlightedItemIds: new Set(),
+  highlightedListIds: new Set(),
+  highlightStartedAt: new Map(), // Map<id, timestampMs>
+  highlightTimers: new Map(),
+  recentLocalMutations: new Map() // Map<id, expiresAtMs>
 };
+
+const HIGHLIGHT_DURATION_MS = 2150;
+const LOCAL_MUTATION_TTL_MS = 5000;
+
+export function markLocalMutation(id) {
+  if (!id) return;
+  uiState.recentLocalMutations.set(String(id), Date.now() + LOCAL_MUTATION_TTL_MS);
+}
+
+function consumeRecentLocalMutation(id) {
+  if (!id) return false;
+  const key = String(id);
+  const expiresAt = uiState.recentLocalMutations.get(key);
+  if (!expiresAt) return false;
+
+  if (Date.now() <= expiresAt) {
+    uiState.recentLocalMutations.delete(key);
+    return true;
+  }
+
+  uiState.recentLocalMutations.delete(key);
+  return false;
+}
+
+function getItemDiffSignature(item) {
+  return JSON.stringify({
+    name: item.name ?? '',
+    description: item.description ?? '',
+    listId: item.listId ?? '',
+    location: item.location ?? '',
+    quantity: Number(item.quantity ?? 0),
+    unit: item.unit ?? 'pcs',
+    minQuantity: Number(item.minQuantity ?? 0),
+    photo: item.photo ?? '',
+    customValues: item.customValues ?? {},
+    updatedAt: item.updatedAt ?? 0
+  });
+}
+
+function getListDiffSignature(list) {
+  return JSON.stringify({
+    name: list.name ?? '',
+    updatedAt: list.updatedAt ?? 0
+  });
+}
+
+function replayBlinkOnElement(el, id) {
+  if (!el) return;
+  const startedAt = uiState.highlightStartedAt.get(id) || Date.now();
+  const elapsedMs = Math.max(0, Date.now() - startedAt);
+  el.classList.remove('sync-blink');
+  el.style.animationDelay = '';
+  // Force reflow so Edge restarts the keyframe cleanly
+  void el.offsetWidth;
+  if (elapsedMs > 0) {
+    el.style.animationDelay = `-${elapsedMs}ms`;
+  }
+  el.classList.add('sync-blink');
+}
+
+export function applyActiveSyncHighlightsToDom() {
+  for (const id of uiState.highlightedItemIds) {
+    const card = document.querySelector(`.swipe-card[data-item-id="${CSS.escape(id)}"]`);
+    replayBlinkOnElement(card, id);
+  }
+  for (const id of uiState.highlightedListIds) {
+    const row = document.querySelector(`.sidebar-list-drop[data-drop-list-id="${CSS.escape(id)}"]`);
+    replayBlinkOnElement(row, id);
+  }
+}
+
+function scheduleHighlightClear(key, idSet, onExpire) {
+  if (uiState.highlightTimers.has(key)) return;
+  const id = key.includes(':') ? key.slice(key.indexOf(':') + 1) : key;
+  uiState.highlightStartedAt.set(id, Date.now());
+
+  const timer = setTimeout(() => {
+    uiState.highlightTimers.delete(key);
+    uiState.highlightStartedAt.delete(id);
+    idSet.delete(id);
+    if (typeof onExpire === 'function') {
+      onExpire();
+    }
+  }, HIGHLIGHT_DURATION_MS);
+
+  uiState.highlightTimers.set(key, timer);
+}
+
+export function syncItemDiffHighlights(nextItemsForWarehouse, whId, onExpire) {
+  const nextMap = new Map();
+  for (const item of nextItemsForWarehouse) {
+    nextMap.set(item.id, getItemDiffSignature(item));
+  }
+
+  if (!uiState.prevItemSnapshots) {
+    uiState.prevItemSnapshots = new Map();
+  }
+  if (!uiState.prevItemSnapshots.has(whId)) {
+    uiState.prevItemSnapshots.set(whId, nextMap);
+    return;
+  }
+
+  const prevMap = uiState.prevItemSnapshots.get(whId);
+  let hasChanges = false;
+
+  for (const [id, sig] of nextMap.entries()) {
+    const prevSig = prevMap.get(id);
+    if (prevSig === undefined || prevSig !== sig) {
+      if (consumeRecentLocalMutation(id)) {
+        continue;
+      }
+      uiState.highlightedItemIds.add(id);
+      scheduleHighlightClear(`item:${id}`, uiState.highlightedItemIds, onExpire);
+      hasChanges = true;
+    }
+  }
+
+  uiState.prevItemSnapshots.set(whId, nextMap);
+  if (hasChanges) {
+    requestAnimationFrame(() => applyActiveSyncHighlightsToDom());
+  }
+}
+
+export function syncListDiffHighlights(nextListsForWarehouse, whId, onExpire) {
+  const nextMap = new Map();
+  for (const lst of nextListsForWarehouse) {
+    nextMap.set(lst.id, getListDiffSignature(lst));
+  }
+
+  if (!uiState.prevListSnapshots) {
+    uiState.prevListSnapshots = new Map();
+  }
+  if (!uiState.prevListSnapshots.has(whId)) {
+    uiState.prevListSnapshots.set(whId, nextMap);
+    return;
+  }
+
+  const prevMap = uiState.prevListSnapshots.get(whId);
+  let hasChanges = false;
+
+  for (const [id, sig] of nextMap.entries()) {
+    const prevSig = prevMap.get(id);
+    if (prevSig === undefined || prevSig !== sig) {
+      if (consumeRecentLocalMutation(id)) {
+        continue;
+      }
+      uiState.highlightedListIds.add(id);
+      scheduleHighlightClear(`list:${id}`, uiState.highlightedListIds, onExpire);
+      hasChanges = true;
+    }
+  }
+
+  uiState.prevListSnapshots.set(whId, nextMap);
+  if (hasChanges) {
+    requestAnimationFrame(() => applyActiveSyncHighlightsToDom());
+  }
+}
+
+export function clearDiffTracking() {
+  for (const timer of uiState.highlightTimers.values()) {
+    clearTimeout(timer);
+  }
+  uiState.highlightTimers.clear();
+  uiState.highlightStartedAt.clear();
+  uiState.highlightedItemIds.clear();
+  uiState.highlightedListIds.clear();
+  uiState.recentLocalMutations.clear();
+  uiState.prevItemSnapshots = null;
+  uiState.prevListSnapshots = null;
+}
 
 export function uid(prefix = 'id') {
   return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
@@ -50,7 +227,13 @@ export function escapeHtml(str) {
 
 export function getActiveWarehouse() {
   if (!state.warehouses.length) return null;
-  return state.warehouses.find(w => w.id === state.activeWarehouseId) || state.warehouses[0];
+  const matched = state.warehouses.find(w => w.id === state.activeWarehouseId);
+  const active = matched || state.warehouses[0];
+  if (active && state.activeWarehouseId !== active.id) {
+    state.activeWarehouseId = active.id;
+    localStorage.setItem('sp_active_wh', active.id);
+  }
+  return active;
 }
 
 export function isWarehouseOwner(wh = getActiveWarehouse()) {
@@ -129,7 +312,9 @@ export function getSortedWarehouseLocations(whId, dir = 'asc') {
 }
 
 export function ensureValidActiveView() {
-  const whLists = state.lists.filter(l => l.warehouseId === state.activeWarehouseId);
+  const wh = getActiveWarehouse();
+  const whId = wh ? wh.id : state.activeWarehouseId;
+  const whLists = state.lists.filter(l => l.warehouseId === whId);
   if (state.activeView !== 'all' && state.activeView !== 'alerts') {
     if (!whLists.some(l => l.id === state.activeView)) {
       state.activeView = whLists.length ? whLists[0].id : 'all';
@@ -138,6 +323,7 @@ export function ensureValidActiveView() {
 }
 
 export function resetAppDataState() {
+  clearDiffTracking();
   state.warehouses = [];
   state.lists = [];
   state.items = [];

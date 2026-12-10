@@ -67,6 +67,9 @@ export async function deleteWarehouseWithData(whId) {
 
 export async function saveSubcollectionDoc(whId, subcol, docObj) {
   assertDbReady();
+  if (!whId || !docObj || !docObj.id) {
+    throw new Error('Missing warehouse ID or document ID.');
+  }
   try {
     await setDoc(doc(firestore, 'warehouses', whId, subcol, docObj.id), stripUndefined(docObj), { merge: true });
     return docObj;
@@ -78,6 +81,9 @@ export async function saveSubcollectionDoc(whId, subcol, docObj) {
 
 export async function deleteSubcollectionDoc(whId, subcol, docId) {
   assertDbReady();
+  if (!whId || !docId) {
+    throw new Error('Missing warehouse ID or document ID.');
+  }
   try {
     await deleteDoc(doc(firestore, 'warehouses', whId, subcol, docId));
   } catch (err) {

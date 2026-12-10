@@ -1,4 +1,6 @@
-* {
+*,
+*::before,
+*::after {
   box-sizing: border-box;
   -webkit-tap-highlight-color: transparent;
 }
@@ -45,7 +47,7 @@ html[dir="rtl"] select {
 /* Swipe-to-delete card container */
 .swipe-wrapper {
   position: relative;
-  overflow: hidden;
+  overflow: visible;
   border-radius: 0.875rem;
 }
 
@@ -71,6 +73,7 @@ html[dir="rtl"] select {
 .swipe-card {
   position: relative;
   z-index: 1;
+  border-radius: 0.875rem;
   transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
   will-change: transform;
 }
@@ -98,6 +101,37 @@ html[dir="rtl"] select {
 
 .alert-pulse {
   animation: softPulse 2.2s infinite ease-in-out;
+}
+
+@keyframes syncBlinkFlash {
+  0% {
+    background-color: #c7d2fe;
+    box-shadow: 0 0 0 4px rgba(79, 70, 229, 0.85);
+  }
+  20% {
+    background-color: #eef2ff;
+    box-shadow: 0 0 0 0 rgba(79, 70, 229, 0);
+  }
+  40% {
+    background-color: #c7d2fe;
+    box-shadow: 0 0 0 4px rgba(79, 70, 229, 0.85);
+  }
+  60% {
+    background-color: #eef2ff;
+    box-shadow: 0 0 0 0 rgba(79, 70, 229, 0);
+  }
+  80% {
+    background-color: #c7d2fe;
+    box-shadow: 0 0 0 4px rgba(79, 70, 229, 0.85);
+  }
+  100% {
+    background-color: transparent;
+    box-shadow: 0 0 0 0 rgba(79, 70, 229, 0);
+  }
+}
+
+.sync-blink {
+  animation: syncBlinkFlash 2.1s linear 1 forwards !important;
 }
 
 .modal-backdrop {
