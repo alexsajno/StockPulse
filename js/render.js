@@ -833,9 +833,19 @@ function attachSwipeAndDragHandlers() {
   });
 }
 
+function clearAuthFormInputs() {
+  const emailEl = document.getElementById('authEmail');
+  const passEl = document.getElementById('authPass');
+  if (emailEl) emailEl.value = '';
+  if (passEl) passEl.value = '';
+}
+
 export function openModal(id) {
   const el = document.getElementById(id);
   if (!el) return;
+  if (id === 'cloudModal') {
+    clearAuthFormInputs();
+  }
   el.classList.remove('hidden');
   el.classList.add('flex');
 }
@@ -846,6 +856,7 @@ export function closeModal(id) {
   el.classList.add('hidden');
   el.classList.remove('flex');
   if (id === 'cloudModal') {
+    clearAuthFormInputs();
     syncInteractiveControlsDisabledState();
   }
 }

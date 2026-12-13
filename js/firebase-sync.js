@@ -74,6 +74,15 @@ const NETWORK_ERROR_CODES = new Set([
 
 const RETRY_DELAYS_MS = [400, 800, 1500, 2500];
 
+function clearAuthInputs({ includeEmail = false } = {}) {
+  if (includeEmail) {
+    const emailEl = document.getElementById('authEmail');
+    if (emailEl) emailEl.value = '';
+  }
+  const passEl = document.getElementById('authPass');
+  if (passEl) passEl.value = '';
+}
+
 function renderWithHighlights() {
   renderAll();
   requestAnimationFrame(() => applyActiveSyncHighlightsToDom());
@@ -285,6 +294,7 @@ export async function signInWithGoogle() {
   try {
     const provider = new GoogleAuthProvider();
     await signInWithPopup(auth, provider);
+    clearAuthInputs({ includeEmail: true });
     closeModal('cloudModal');
     showToast(t('signedInGoogleMsg'), 'success');
   } catch (err) {
@@ -313,10 +323,12 @@ export async function emailSignIn(isRegister) {
   try {
     if (isRegister) {
       await createUserWithEmailAndPassword(auth, email, pass);
+      clearAuthInputs({ includeEmail: false });
       closeModal('cloudModal');
       showToast(t('accountCreatedSignedInMsg'), 'success');
     } else {
       await signInWithEmailAndPassword(auth, email, pass);
+      clearAuthInputs({ includeEmail: false });
       closeModal('cloudModal');
       showToast(t('signedInMsg'), 'success');
     }
@@ -353,6 +365,7 @@ export async function signOutFirebase() {
   resetAppDataState();
   state.currentUser = null;
   state.isDbOnline = false;
+  clearAuthInputs({ includeEmail: true });
   closeModal('cloudModal');
   renderAll();
   try {

@@ -606,8 +606,8 @@
             <details class="text-xs">
               <summary class="cursor-pointer text-brand-600 font-semibold select-none" data-i18n="emailLoginToggle">Or sign in / register with Email & Password</summary>
               <div class="mt-2.5 space-y-2 pt-2 border-t border-slate-200">
-                <input id="authEmail" type="email" placeholder="Email address" data-i18n-placeholder="authEmailPlaceholder" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white" />
-                <input id="authPass" type="password" placeholder="Password (min 6 chars)" data-i18n-placeholder="authPassPlaceholder" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white" />
+                <input id="authEmail" type="email" autocomplete="username" placeholder="Email address" data-i18n-placeholder="authEmailPlaceholder" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white" />
+                <input id="authPass" type="password" autocomplete="current-password" placeholder="Password (min 6 chars)" data-i18n-placeholder="authPassPlaceholder" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white" />
                 <div class="grid grid-cols-2 gap-2">
                   <button type="button" onclick="emailSignIn(false)" class="py-2 rounded-xl bg-slate-800 text-white font-semibold hover:bg-slate-700" data-i18n="signInBtn">Sign In</button>
                   <button type="button" onclick="emailSignIn(true)" class="py-2 rounded-xl bg-brand-600 text-white font-semibold hover:bg-brand-700" data-i18n="registerBtn">Create Account</button>
