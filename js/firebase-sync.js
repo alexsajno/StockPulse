@@ -61,6 +61,9 @@ let firebaseApp = null;
 export let auth = null;
 export let firestore = null;
 let healthCheckTimer = null;
+let subcollectionRetryTimer = null;
+let subcollectionRetryWhId = null;
+let subcollectionRetryCount = 0;
 
 const NETWORK_ERROR_CODES = new Set([
   'unavailable',
@@ -68,6 +71,8 @@ const NETWORK_ERROR_CODES = new Set([
   'cancelled',
   'failed-precondition'
 ]);
+
+const RETRY_DELAYS_MS = [400, 800, 1500, 2500];
 
 function renderWithHighlights() {
   renderAll();
@@ -85,6 +90,33 @@ function cleanupRemovedWarehouseMaps(validIdsSet) {
       if (!validIdsSet.has(key)) uiState.prevListSnapshots.delete(key);
     }
   }
+}
+
+function scheduleSubcollectionRetry(whId, label, err) {
+  if (err?.code === 'permission-denied') {
+    if (subcollectionRetryWhId !== whId) {
+      subcollectionRetryWhId = whId;
+      subcollectionRetryCount = 0;
+    }
+    if (subcollectionRetryCount < RETRY_DELAYS_MS.length) {
+      const delay = RETRY_DELAYS_MS[subcollectionRetryCount];
+      subcollectionRetryCount += 1;
+      if (subcollectionRetryTimer) clearTimeout(subcollectionRetryTimer);
+      subcollectionRetryTimer = setTimeout(async () => {
+        subcollectionRetryTimer = null;
+        if (!auth?.currentUser || !firestore || state.activeWarehouseId !== whId) return;
+        try {
+          await getDocFromServer(doc(firestore, 'warehouses', whId));
+        } catch (_) {}
+        if (auth?.currentUser && state.activeWarehouseId === whId) {
+          attachActiveWarehouseSubcollections(true);
+        }
+      }, delay);
+      return;
+    }
+  }
+  console.error(`${label} snapshot error:`, err);
+  handleDbConnectionFailure(err);
 }
 
 function highlightParentListsForItems(prevWhItems, nextWhItems) {
@@ -332,6 +364,10 @@ export async function signOutFirebase() {
 }
 
 export function detachWarehouseListeners() {
+  if (subcollectionRetryTimer) {
+    clearTimeout(subcollectionRetryTimer);
+    subcollectionRetryTimer = null;
+  }
   state.warehouseListeners.forEach(unsub => { try { unsub(); } catch (_) {} });
   state.warehouseListeners = [];
 }
@@ -433,7 +469,7 @@ export function attachUserCloudSync() {
   state.globalListeners.push(unsubAdmins, unsubGlobalFields, unsubWarehouses);
 }
 
-export function attachActiveWarehouseSubcollections() {
+export function attachActiveWarehouseSubcollections(isRetry = false) {
   detachWarehouseListeners();
   const wh = getActiveWarehouse();
   if (!state.currentUser || !firestore || !wh) {
@@ -445,6 +481,10 @@ export function attachActiveWarehouseSubcollections() {
   }
 
   const whId = wh.id;
+  if (!isRetry) {
+    subcollectionRetryWhId = null;
+    subcollectionRetryCount = 0;
+  }
   state.activeWarehouseId = whId;
   localStorage.setItem('sp_active_wh', whId);
 
@@ -452,6 +492,8 @@ export function attachActiveWarehouseSubcollections() {
     collection(firestore, 'warehouses', whId, 'lists'),
     (snap) => {
       if (!auth?.currentUser || state.activeWarehouseId !== whId) return;
+      subcollectionRetryWhId = null;
+      subcollectionRetryCount = 0;
       setDbOnlineStatus(true);
       const nextWhLists = snap.docs.map(d => ({ id: d.id, ...d.data(), warehouseId: whId }));
       state.lists = [
@@ -467,8 +509,7 @@ export function attachActiveWarehouseSubcollections() {
     },
     (err) => {
       if (!auth?.currentUser || state.activeWarehouseId !== whId) return;
-      console.error('Lists snapshot error:', err);
-      handleDbConnectionFailure(err);
+      scheduleSubcollectionRetry(whId, 'Lists', err);
     }
   );
 
@@ -476,6 +517,8 @@ export function attachActiveWarehouseSubcollections() {
     collection(firestore, 'warehouses', whId, 'items'),
     (snap) => {
       if (!auth?.currentUser || state.activeWarehouseId !== whId) return;
+      subcollectionRetryWhId = null;
+      subcollectionRetryCount = 0;
       setDbOnlineStatus(true);
       const prevWhItems = state.items.filter(i => i.warehouseId === whId);
       const nextWhItems = snap.docs.map(d => ({ id: d.id, ...d.data(), warehouseId: whId }));
@@ -492,8 +535,7 @@ export function attachActiveWarehouseSubcollections() {
     },
     (err) => {
       if (!auth?.currentUser || state.activeWarehouseId !== whId) return;
-      console.error('Items snapshot error:', err);
-      handleDbConnectionFailure(err);
+      scheduleSubcollectionRetry(whId, 'Items', err);
     }
   );
 
@@ -501,6 +543,8 @@ export function attachActiveWarehouseSubcollections() {
     collection(firestore, 'warehouses', whId, 'locations'),
     (snap) => {
       if (!auth?.currentUser || state.activeWarehouseId !== whId) return;
+      subcollectionRetryWhId = null;
+      subcollectionRetryCount = 0;
       setDbOnlineStatus(true);
       state.locations = [
         ...state.locations.filter(l => l.warehouseId !== whId),
@@ -510,8 +554,7 @@ export function attachActiveWarehouseSubcollections() {
     },
     (err) => {
       if (!auth?.currentUser || state.activeWarehouseId !== whId) return;
-      console.error('Locations snapshot error:', err);
-      handleDbConnectionFailure(err);
+      scheduleSubcollectionRetry(whId, 'Locations', err);
     }
   );
 
@@ -685,8 +728,11 @@ export async function deleteUserAccountFromCloud(password = '') {
         console.warn('[deleteUserAccountFromCloud] member warehouses query warning:', err);
       }
 
-      const ownedWarehouses = candidateWarehouses.filter(w => w.ownerUid === user.uid);
-      const ownedIds = new Set(ownedWarehouses.map(w => w.id));
+      const ownedIds = new Set(
+        candidateWarehouses
+          .filter(w => w.ownerUid === user.uid || (!w.ownerUid && Array.isArray(w.memberUids) && w.memberUids.includes(user.uid)))
+          .map(w => w.id)
+      );
 
       for (const whId of ownedIds) {
         await deleteWarehouseWithData(whId);
