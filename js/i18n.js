@@ -421,7 +421,7 @@ export const I18N = {
     allLocations: "כל המדפים",
     filterAll: "כל המלאי",
     filterLow: "מלאי נמוך בלבד",
-    filterOk: "במלאי תקין",
+    filterOk: "מלאי תקין",
     sortAlerts: "מיון: התראות תחילה",
     sortNameAsc: "מיון: שם א-ת",
     sortNameDesc: "מיון: שם ת-א",
