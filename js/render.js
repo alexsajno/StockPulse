@@ -147,6 +147,11 @@ function syncInteractiveControlsDisabledState() {
   const isSignedOut = !signedIn;
   const shouldDisableWorkspace = isSignedOut || (signedIn && isOffline);
 
+  const sidebar = document.getElementById('sidebar');
+  if (sidebar) {
+    sidebar.classList.toggle('hidden', isSignedOut);
+  }
+
   const lockTargets = [
     document.getElementById('workspaceBody'),
     document.getElementById('headerActionsGroup'),
@@ -215,11 +220,33 @@ function syncInteractiveControlsDisabledState() {
 
 export function updateAuthUI() {
   const user = state.currentUser;
+  const isSignedOut = !user;
   const headerLoginBtn = document.getElementById('headerLoginBtn');
   const headerLoginLabel = document.getElementById('headerLoginLabel');
   const headerAvatar = document.getElementById('headerUserAvatar');
+  const signedOutHeroBanner = document.getElementById('signedOutHeroBanner');
+  const workspaceBody = document.getElementById('workspaceBody');
   const signedOutPanel = document.getElementById('signedOutPanel');
   const signedInPanel = document.getElementById('signedInPanel');
+  const appHeader = document.getElementById('appHeader');
+  const sidebar = document.getElementById('sidebar');
+
+  if (sidebar) {
+    sidebar.classList.toggle('hidden', isSignedOut);
+  }
+
+  if (appHeader) {
+    appHeader.classList.toggle('hidden', isSignedOut);
+  }
+
+  if (signedOutHeroBanner) {
+    signedOutHeroBanner.classList.toggle('hidden', Boolean(user));
+    signedOutHeroBanner.classList.toggle('flex', !user);
+  }
+
+  if (workspaceBody) {
+    workspaceBody.classList.toggle('hidden', !user);
+  }
 
   if (user) {
     if (headerLoginLabel) {
@@ -544,7 +571,16 @@ function getUnitStep(unit) {
 }
 
 export function renderItems() {
-  if (state.warehousesLoaded && state.warehouses.length === 0) return;
+  if (!isUserSignedIn() || (state.warehousesLoaded && state.warehouses.length === 0)) {
+    const grid = document.getElementById('itemsGrid');
+    const empty = document.getElementById('emptyState');
+    if (grid) grid.innerHTML = '';
+    if (empty) {
+      empty.classList.add('hidden');
+      empty.classList.remove('flex');
+    }
+    return;
+  }
 
   const whId = state.activeWarehouseId;
   const query = document.getElementById('searchInput').value.trim().toLowerCase();

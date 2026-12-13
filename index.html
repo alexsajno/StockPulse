@@ -180,7 +180,7 @@
 
   <!-- Main Workspace Area -->
   <main class="flex-1 flex flex-col min-w-0 min-h-screen relative">
-    <!-- Top Header (kept interactive when offline/signed out so mobile menu button always works) -->
+    <!-- Top Header (hidden when signed out) -->
     <header id="appHeader" class="sticky top-0 z-20 bg-white/95 backdrop-blur border-b border-slate-200 px-4 py-3 relative">
       <div class="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-3">
         <div class="flex items-center gap-3 min-w-0">
@@ -223,6 +223,18 @@
         </div>
       </div>
     </header>
+
+    <!-- Prominent Signed-Out Callout in the Middle -->
+    <div id="signedOutHeroBanner" class="hidden flex-1 flex-col items-center justify-center text-center px-4 py-12">
+      <div class="max-w-md w-full bg-white rounded-2xl border border-slate-200 shadow-sm p-6 sm:p-8 space-y-4">
+        <div class="w-14 h-14 mx-auto rounded-2xl bg-brand-50 text-brand-600 flex items-center justify-center">
+          <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
+        </div>
+        <h3 class="text-lg font-bold text-slate-900" data-i18n="signInRequiredTitle">Sign In Required</h3>
+        <p class="text-sm text-slate-500" data-i18n="signInRequiredDesc">Sign in with Google or Email & Password to access your warehouses and sync in real time.</p>
+        <button type="button" onclick="openCloudModal()" class="w-full py-2.5 px-4 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold shadow-sm transition" data-i18n="loginBtn">Login</button>
+      </div>
+    </div>
 
     <!-- Workspace Body (dimmed/locked when signed out or offline, while keeping header/menu usable) -->
     <div id="workspaceBody" class="flex-1 flex flex-col min-w-0">
