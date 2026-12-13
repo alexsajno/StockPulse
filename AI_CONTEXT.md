@@ -1,60 +1,68 @@
 # StockPulse — AI Context & Architecture Specification
 
 ## 1. App Goal & Domain Model
-StockPulse is a family and home inventory manager built for fast everyday stock tracking across multiple physical spaces and shared household members.
+StockPulse is a multi-language (LTR & RTL) family and home inventory manager backed by Firebase Authentication and Cloud Firestore with real-time synchronization and JSON warehouse import/export.
 
-* **Warehouse (`state.warehouses`, `state.activeWarehouseId`):** Top-level container (e.g., *Home Warehouse*). Supports create, rename, delete (disabled when `<= 1` warehouse remains), share/invite code (`warehouseId::accessKey`), join via invite code, and cloud sync status (`cloudSynced`, `memberUids`, `memberEmails`).
-* **Inventory List (`state.lists`):** Scoped to a `warehouseId`. Supports create, rename, delete (when `> 1` list exists in the warehouse), and drag-and-drop item assignment.
-* **Shelving / Location (`getSortedWarehouseLocations`, `uiState.shelvingDraft`):** Warehouse shelving locations used for filtering, item placement, and item movement.
-* **Item (`state.items`):** Belongs to `warehouseId` and `listId`; has `name`, `description`, `quantity`, `unit` (`pcs`, `kg`, `g`, `L`, `ml`, `oz`, `lb`, `pack`, `box`, `bottle`, `can`, `jar`, `bag`, `roll`), `minQuantity`, optional `location`, optional `photo`, `customValues` (`Record<fieldId, value>`), and `updatedAt`.
-* **Global Custom Fields (`state.globalFields`, persisted under `GLOBAL_SCHEMA_ID`):** Application-level field definitions (`id`, `name`, `type`, `mandatory`). Types in `index.html` and `render.js` are `text`, `number`, `date`, `datetime`, and `boolean`.
+- **Warehouse (`state.warehouses`, `state.activeWarehouseId`):** Top-level container stored in Firestore `warehouses/{whId}` with `name`, `accessKey`, `ownerUid`, `memberUids`, `memberEmails`, `cloudSynced`, and `updatedAt`. Sorted by name (`localeCompare` with `sensitivity: 'base'`). Supports create (via modal), rename (owner-only), delete (owner-only), leave (non-owner member), member removal (owner-only), and invite sharing via URL (`?join=<whId>&key=<accessKey>`) or `warehouseId::accessKey`.
+- **Inventory List (`state.lists`):** Scoped to a `warehouseId` and stored in `warehouses/{whId}/lists/{listId}` (`name`, `updatedAt`). Displayed sorted alphabetically by `name` in the sidebar and item list selector. Supports create, rename, delete, and drag-and-drop item assignment.
+- **Shelving / Location (`state.locations`, `getSortedWarehouseLocations`, `uiState.shelvingDraft`):** Scoped to a `warehouseId` and stored in `warehouses/{whId}/locations/{locId}` (`name`). Managed via draft buffer (`uiState.shelvingDraft`) with sorting (`nameAsc`, `nameDesc`, `countAsc`, `countDesc`) persisted in `sp_shelf_sort`.
+- **Item (`state.items`):** Scoped to `warehouseId` and `listId` and stored in `warehouses/{whId}/items/{itemId}`; has `name`, `description`, `quantity`, `unit` (`pcs`, `kg`, `g`, `L`, `ml`, `oz`, `lb`, `pack`, `box`, `bottle`, `can`, `jar`, `bag`, `roll`), `minQuantity`, `location`, `photo` (WebP data URL up to `MAX_PHOTO_DATA_URL_LENGTH` = `350000`), `customValues` (`Record<fieldId, value>`), and `updatedAt`.
+- **Global Custom Fields (`state.globalFields`, `meta/globalFields`, `GLOBAL_SCHEMA_ID`):** Application-level field definitions (`id`, `name`, `type`, `mandatory`) synced from Firestore `meta/globalFields` and editable only when `state.isSchemaAdmin` is `true` (determined from `meta/schemaAdmins.adminEmails`). Supported types: `text`, `number`, `date`, `datetime`, `boolean`.
 
 ## 2. Separation of Concerns
 Follow strict module boundaries when proposing or writing code:
 
 1. **`index.html` (Declarative Markup & Modals):**
-   * Holds static layout, `data-i18n` / `data-i18n-placeholder` / `data-i18n-title` attributes, form controls, and modal containers (`#itemModal`, `#moveModal`, `#listModal`, `#shelvingModal`, `#fieldsModal`, `#warehouseModal`, `#joinWarehouseModal`, `#cloudModal`, `#lightboxModal`, `#warehouseNameModal`).
-   * Avoid embedding complex business logic or raw dynamic HTML templates in `index.html`.
-   * Ensure flex rows with dynamic/localized text use `flex-wrap` / `min-w-0` / `shrink-0` so translated labels (such as Spanish `"Añadir"`) never overflow modal bounds.
+  - Holds static layout, `data-i18n` / `data-i18n-placeholder` / `data-i18n-title` attributes, form controls, `#freshStartScreen`, `#dbOfflineOverlay`, modals (`#itemModal`, `#moveModal`, `#listModal`, `#shelvingModal`, `#fieldsModal`, `#warehouseModal`, `#joinWarehouseModal`, `#cloudModal`, `#lightboxModal`, `#warehouseNameModal`), and `#toastContainer`.
+  - Avoid embedding complex business logic or raw dynamic HTML templates in `index.html`.
+  - Ensure flex rows with dynamic/localized text use `flex-wrap` / `min-w-0` / `shrink-0` so translated labels (such as Spanish `"Añadir"`) never overflow modal bounds.
 2. **`css/styles.css` (Visual Styling, LTR/RTL & Motion):**
-   * Owns base typography (`Inter`, `Heebo`), scrollbars, unified `<select>` custom chevron and `padding-inline-end: 2.25rem !important` with `[dir="rtl"]` / `html[dir="rtl"]` flip, swipe/drag classes, `alert-pulse`, and `modal-backdrop`.
-   * Keep visual layout rules in CSS rather than scattering one-off overrides across JS or inline `<style>` tags.
-3. **`render.js` (Pure-ish View Rendering & DOM Interaction):**
-   * Reads `state`, `uiState`, `t()`, `formatText()`, and `escapeHtml()` to render views (`renderAll`, `renderWarehouseSelector`, `renderSidebarLists`, `renderHeaderInfo`, `renderLocationFilterDropdown`, `renderItems`, `renderShelvingManager`, `renderCustomFieldsManager`, `populateShelvingSelect`) and update auth/warehouse badges (`updateAuthUI`, `updateWarehouseBadgeUI`).
-   * Always escape user-supplied strings with `escapeHtml(...)` when interpolating into HTML strings.
-   * Always localize UI badges and labels via `t(...)` (including custom field types in `renderCustomFieldsManager`) rather than hardcoding English strings.
-4. **`actions.js` (Workflows, Validation & State Mutations):**
-   * Handles modal open/close/draft lifecycles, input validation, state updates, local DB writes (`dbPut`), and cloud sync (`syncGlobalFieldsToCloud`, `syncDocToCloudForWarehouse`, etc.).
-   * Uses draft buffers (such as `customFieldsDraft` and `uiState.shelvingDraft`) so edits only commit and sync when the user explicitly saves.
-5. **`i18n.js` (Localization & Directionality):**
-   * Provides translations across `en`, `he` (RTL), `es`, `fr`, and `ru`, plus `t(key)`, `formatText(key, params)`, and `applyTranslations()`.
-   * Any new user-facing string, error toast, badge, or placeholder must have keys across supported languages.
-6. **`state.js`, `storage.js`, `firebase.js`, `app.js`:**
-   * Keep state selectors/helpers in `state.js`, local storage/backup I/O in `storage.js`, Firebase auth/Firestore calls in `firebase.js`, and top-level initialization/window bindings in `app.js`.
+  - Owns base typography (`Inter`, `Heebo`), scrollbars, unified `<select>` custom chevron and `padding-inline-end: 2.25rem !important` with `html[dir="rtl"]` flip, swipe/drag classes (`.swipe-wrapper`, `.swipe-bg`, `.swipe-card`, `.dragging-item`, `.drop-target-list`), `.sync-blink` highlight animation, `.alert-pulse`, and `.modal-backdrop`.
+  - Keep visual layout rules in CSS rather than scattering one-off overrides across JS or inline `<style>` tags.
+3. **`js/render.js` (View Rendering, UI Lock State & DOM Interaction):**
+  - Reads `state`, `uiState`, `t()`, `formatText()`, and `escapeHtml()` to render views (`renderAll`, `renderWarehouseSelector`, `renderSidebarLists`, `renderHeaderInfo`, `renderLocationFilterDropdown`, `renderItems`, `renderShelvingManager`, `renderCustomFieldsManager`, `populateShelvingSelect`, `renderFreshStartState`) and update connection/auth/warehouse UI (`updateDbConnectionUI`, `syncInteractiveControlsDisabledState`, `updateAuthUI`, `updateWarehouseBadgeUI`, `openModal`, `closeModal`, `toggleSidebar`, `showToast`).
+  - Always escape user-supplied strings with `escapeHtml(...)` when interpolating into HTML strings.
+  - Always localize UI badges and labels via `t(...)` (including custom field types in `renderCustomFieldsManager`) rather than hardcoding English strings.
+4. **`js/actions.js` (Workflows, Validation & State Mutations):**
+  - Handles modal open/close/draft lifecycles, online/auth guards (`requireOnlineAndSignedIn`), input validation, state updates, Firestore persistence (`db.js`), and cloud/sync helpers (`firebase-sync.js`).
+  - Uses draft buffers (`uiState.shelvingDraft` and `customFieldsDraft`) so edits only commit and sync when saved.
+5. **`js/i18n.js` (Localization & Directionality):**
+  - Provides translations across `en`, `he` (RTL, `dir="rtl"`), `es`, `fr`, and `ru`, plus `t(key)`, `formatText(key, params)`, `getLocalizedAuthError(err, mode)`, and `applyTranslations()`.
+  - Any new user-facing string, error toast, badge, or placeholder must have keys across supported languages.
+6. **`js/state.js`, `js/db.js`, `js/firebase-sync.js`, `js/config.js`, `js/app.js`:**
+  - `js/state.js`: Holds `state` and `uiState`, local mutation suppression (`markLocalMutation`), snapshot diff highlight tracking (`syncItemDiffHighlights`, `syncListDiffHighlights`, `applyActiveSyncHighlightsToDom`, `clearDiffTracking`), `uid`, `generateAccessKey`, `escapeHtml`, `getActiveWarehouse`, `isWarehouseOwner`, `buildWarehouseShareUrl`, `parseInviteInput`, URL `?join=&key=` extraction/clearing, `getSortedWarehouseLocations`, `ensureValidActiveView`, and `resetAppDataState`.
+  - `js/db.js`: Provides Firestore write/delete helpers (`saveWarehouseDoc`, `updateWarehouseFields`, `deleteWarehouseWithData`, `saveSubcollectionDoc`, `deleteSubcollectionDoc`, `saveGlobalFieldsSchema`) enforcing `assertDbReady()` (signed-in user, `firestore`, `state.isDbOnline`, `navigator.onLine`), stripping `undefined` properties, and forwarding network errors to `handleDbConnectionFailure`.
+  - `js/firebase-sync.js`: Initializes Firebase Auth and Firestore (`memoryLocalCache()`), monitors connectivity (`verifyServerConnection` against `meta/schemaAdmins`, `online`/`offline` events, 5s health check), manages `onSnapshot` listeners (`globalListeners` and `warehouseListeners`), triggers remote change highlights (`highlightParentListsForItems`), handles invite join/leave/member removal, and deletes accounts (`deleteUserAccountFromCloud`) with reauthentication support.
+  - `js/config.js`: Holds `EMBEDDED_FIREBASE_CONFIG`, `GLOBAL_SCHEMA_ID`, and `MAX_PHOTO_DATA_URL_LENGTH`.
+  - `js/app.js`: Binds global handlers onto `window`, registers `./sw.js`, sets the sidebar drag-move callback (`setMoveItemToSameListCallback`), and runs `bootstrap()`.
 
 ## 3. Validations & Invariants
-* **Custom Field Names (from `actions.js` update in session):**
-  * Trim whitespace (`name.trim()`). Ignore empty input on quick-add (`if (!name) return;`), and block empty names on save with `emptyFieldNameError` toast.
-  * Enforce **case-insensitive uniqueness** (`name.trim().toLowerCase()`) both when adding to `customFieldsDraft` and when validating before saving `saveCustomFieldsChanges()`. On duplicate, show `duplicateFieldError` toast (`error`) and focus/select `#newFieldName`.
-  * Strip temporary draft flags (such as `isDraftNew`) before persisting `nextFields`.
-* **Low-Stock Alert Rule (in `render.js`):**
-  * An item is low-stock when `Number(item.quantity) <= Number(item.minQuantity)`.
-* **Unit Step Increments (in `render.js`):**
-  * `kg`, `L`, `lb` -> step `0.5`
-  * `g`, `ml`, `oz` -> step `50`
-  * All other units (including `pcs`) -> step `1`
-* **Deletion & Structural Guards (in `render.js`):**
-  * Cannot delete the last remaining warehouse (`state.warehouses.length <= 1`).
-  * Cannot delete the last remaining list in a warehouse (`whLists.length <= 1`).
-  * In shelving manager, deleting a shelf is disabled if it is the last shelf (`draftWithCounts.length <= 1`) or if it currently has items (`loc.count > 0`).
-* **Mandatory Custom Fields on Cards (in `render.js`):**
-  * Non-boolean custom fields marked `mandatory` that are empty/undefined/null on an item render a clickable warning chip (`missingFieldBadge`) opening that item in `#itemModal`.
+- **Online & Auth Guard:** Mutations require a signed-in `state.currentUser` and live connection (`state.isDbOnline && navigator.onLine`). When signed in and offline, `#dbOfflineOverlay` blocks workspace interaction while keeping account/language controls accessible as allowed by `syncInteractiveControlsDisabledState()`.
+- **Remote Change Highlight Suppression:** Local mutations call `markLocalMutation(id)` with a 5-second TTL (`LOCAL_MUTATION_TTL_MS = 5000`) so the originating client does not self-highlight its own changes during snapshot echo, while remote updates trigger `.sync-blink` highlights (`HIGHLIGHT_DURATION_MS = 2150`) on affected items and parent lists.
+- **Warehouse & Member Rules:**
+  - Warehouse creation and renaming check for trimmed, case-insensitive name duplicates among `state.warehouses`.
+  - Only the warehouse owner (`isWarehouseOwner(wh)`) can rename, regenerate the access key, delete the warehouse, remove members, or overwrite an existing warehouse on import. Non-owners can leave a shared warehouse (`leaveSharedWarehouse`).
+- **Custom Field Names & Schema Sync:**
+  - Trim whitespace (`name.trim()`). Ignore empty input on quick-add (`if (!name) return;`), and block empty names on save with `emptyFieldNameError` toast.
+  - Enforce **case-insensitive uniqueness** (`name.trim().toLowerCase()`) both when adding to `customFieldsDraft` and when validating before saving `saveCustomFieldsChanges()`. On duplicate, show `duplicateFieldError` toast (`error`) and focus/select `#newFieldName`.
+  - Strip temporary draft flags (`isDraftNew`) before persisting `nextFields` to `meta/globalFields`.
+  - On `saveCustomFieldsChanges()`, remove deleted field IDs from item `customValues`, default new `boolean` fields to `false` on items, and show `mandatoryFieldBackfillNotice` when a new non-boolean mandatory field is added while items exist.
+- **Low-Stock Alert Rule:**
+  - An item is low-stock when `Number(item.quantity) <= Number(item.minQuantity)`.
+- **Unit Step Increments:**
+  - `kg`, `L`, `lb` -> step `0.5`
+  - `g`, `ml`, `oz` -> step `50`
+  - All other units (including `pcs`) -> step `1`
+- **Shelving & List Structural Guards:**
+  - In shelving manager, deleting a shelf is blocked if it is the last shelf (`draftWithCounts.length <= 1`) or if items reference it (`count > 0`). Renaming a shelf updates `item.location` on matching items in that warehouse on save.
+- **Mandatory Custom Fields on Cards:**
+  - Non-boolean custom fields marked `mandatory` that are empty/undefined/null on an item render a clickable warning chip (`missingFieldBadge`) opening that item in `#itemModal`.
 
-## 4. Reference Code Snapshots (From Current Session)
+## 4. Reference Code Snapshots (From Latest Shared Files)
 
 ### `css/styles.css`
 ```css
-* {
+- {
   box-sizing: border-box;
   -webkit-tap-highlight-color: transparent;
 }
@@ -160,3 +168,4 @@ html[dir="rtl"] select {
   background-color: rgba(15, 23, 42, 0.55);
   backdrop-filter: blur(3px);
 }
+```
