@@ -19,6 +19,50 @@ const FIELD_TYPE_I18N_KEYS = {
   boolean: 'fieldTypeBoolean'
 };
 
+const UNIT_KEY_MAP = {
+  pcs: 'unitPcs',
+  unitPcs: 'unitPcs',
+  kg: 'unitKg',
+  unitKg: 'unitKg',
+  g: 'unitG',
+  unitG: 'unitG',
+  L: 'unitL',
+  l: 'unitL',
+  unitL: 'unitL',
+  ml: 'unitMl',
+  unitMl: 'unitMl',
+  oz: 'unitOz',
+  unitOz: 'unitOz',
+  lb: 'unitLb',
+  unitLb: 'unitLb',
+  pack: 'unitPack',
+  unitPack: 'unitPack',
+  box: 'unitBox',
+  unitBox: 'unitBox',
+  bottle: 'unitBottle',
+  unitBottle: 'unitBottle',
+  can: 'unitCan',
+  unitCan: 'unitCan',
+  jar: 'unitJar',
+  unitJar: 'unitJar',
+  bag: 'unitBag',
+  unitBag: 'unitBag',
+  roll: 'unitRoll',
+  unitRoll: 'unitRoll'
+};
+
+function resolveUnitKey(unit) {
+  if (!unit) return 'unitPcs';
+  if (UNIT_KEY_MAP[unit]) return UNIT_KEY_MAP[unit];
+  const lower = String(unit).trim().toLowerCase();
+  return UNIT_KEY_MAP[lower] || null;
+}
+
+function formatItemUnit(unit) {
+  const key = resolveUnitKey(unit);
+  return key ? t(key) : String(unit);
+}
+
 export function setMoveItemToSameListCallback(fn) {
   onMoveItemToSameListCallback = fn;
 }
@@ -493,8 +537,9 @@ export function renderLocationFilterDropdown() {
 }
 
 function getUnitStep(unit) {
-  if (unit === 'kg' || unit === 'L' || unit === 'lb') return 0.5;
-  if (unit === 'g' || unit === 'ml' || unit === 'oz') return 50;
+  const key = resolveUnitKey(unit);
+  if (key === 'unitKg' || key === 'unitL' || key === 'unitLb') return 0.5;
+  if (key === 'unitG' || key === 'unitMl' || key === 'unitOz') return 50;
   return 1;
 }
 
@@ -644,7 +689,7 @@ export function renderItems() {
             <div class="flex items-center gap-1 shrink-0">
               <button type="button" onclick="adjustItemQty('${escapeHtml(item.id)}', -${step})" class="w-7 h-7 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 active:scale-95 font-bold text-slate-700 flex items-center justify-center transition">−</button>
               <div class="px-1 text-center min-w-[3rem]">
-                <div class="text-sm font-bold ${isLow ? 'text-rose-600' : 'text-slate-900'} whitespace-nowrap">${Number(item.quantity)} <span class="text-xs font-medium text-slate-500">${escapeHtml(item.unit || 'pcs')}</span></div>
+                <div class="text-sm font-bold ${isLow ? 'text-rose-600' : 'text-slate-900'} whitespace-nowrap">${Number(item.quantity)} <span class="text-xs font-medium text-slate-500">${escapeHtml(formatItemUnit(item.unit))}</span></div>
                 <div class="text-[10px] text-slate-400 whitespace-nowrap">${escapeHtml(t('minLabel'))}: ${Number(item.minQuantity)}</div>
               </div>
               <button type="button" onclick="adjustItemQty('${escapeHtml(item.id)}', ${step})" class="w-7 h-7 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 active:scale-95 font-bold text-slate-700 flex items-center justify-center transition">+</button>
