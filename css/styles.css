@@ -29,6 +29,23 @@ body {
   background: #94a3b8;
 }
 
+/* Visually and interactively lock protected UI sections when signed out or offline */
+.ui-locked {
+  opacity: 0.42;
+  pointer-events: none !important;
+  user-select: none;
+  filter: saturate(0.45);
+  transition: opacity 0.15s ease, filter 0.15s ease;
+}
+
+.ui-locked button,
+.ui-locked select,
+.ui-locked input,
+.ui-locked [role="button"] {
+  pointer-events: none !important;
+  cursor: not-allowed !important;
+}
+
 /* Unified dropdown arrow & spacing for ALL comboboxes (LTR & RTL) */
 select {
   appearance: none;

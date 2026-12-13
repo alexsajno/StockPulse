@@ -28,6 +28,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js";
 
 import { EMBEDDED_FIREBASE_CONFIG } from './config.js';
+import { deleteWarehouseWithData } from './db.js';
 import {
   state,
   uiState,
@@ -219,7 +220,6 @@ export function initFirebase() {
         detachAllCloudListeners();
         resetAppDataState();
         state.isDbOnline = false;
-        updateAuthUI();
         renderAll();
       }
     });
@@ -304,8 +304,16 @@ export async function sendPasswordReset() {
 export async function signOutFirebase() {
   if (!auth) return;
   detachAllCloudListeners();
-  await signOut(auth);
+  resetAppDataState();
+  state.currentUser = null;
+  state.isDbOnline = false;
   closeModal('cloudModal');
+  renderAll();
+  try {
+    await signOut(auth);
+  } catch (err) {
+    console.error('Sign out error:', err);
+  }
   showToast(t('signedOutMsg'), 'info');
 }
 
@@ -630,6 +638,11 @@ export async function deleteUserAccountFromCloud(password = '') {
 
   const runDelete = async () => {
     if (firestore) {
+      const ownedWarehouses = (state.warehouses || []).filter(w => w.ownerUid === user.uid);
+      for (const wh of ownedWarehouses) {
+        await deleteWarehouseWithData(wh.id);
+      }
+
       const memberWarehouses = (state.warehouses || []).filter(w => w.ownerUid !== user.uid);
       for (const wh of memberWarehouses) {
         try {

@@ -74,9 +74,7 @@ export function updateDbConnectionUI() {
 }
 
 function isUserSignedIn() {
-  if (state.currentUser) return true;
-  const signedInPanel = document.getElementById('signedInPanel');
-  return Boolean(signedInPanel && !signedInPanel.classList.contains('hidden'));
+  return Boolean(state.currentUser);
 }
 
 function hasActiveWarehouse() {
@@ -105,32 +103,31 @@ function syncInteractiveControlsDisabledState() {
   const isSignedOut = !signedIn;
   const shouldDisableWorkspace = isSignedOut || (signedIn && isOffline);
 
-  // Keep #appHeader and #mobileMenuBtn interactive even when offline/signed out
-  const workspaceBody = document.getElementById('workspaceBody');
-  if (workspaceBody) {
-    workspaceBody.setAttribute('aria-disabled', String(shouldDisableWorkspace));
-    workspaceBody.classList.toggle('opacity-50', shouldDisableWorkspace);
-    workspaceBody.classList.toggle('pointer-events-none', shouldDisableWorkspace);
-  }
+  const lockTargets = [
+    document.getElementById('workspaceBody'),
+    document.getElementById('headerActionsGroup'),
+    document.getElementById('sidebarLockedSections'),
+    document.getElementById('sidebarTransferGroup')
+  ];
 
-  const headerActionsGroup = document.getElementById('headerActionsGroup');
-  if (headerActionsGroup) {
-    headerActionsGroup.setAttribute('aria-disabled', String(shouldDisableWorkspace));
-    headerActionsGroup.classList.toggle('opacity-50', shouldDisableWorkspace);
-    headerActionsGroup.classList.toggle('pointer-events-none', shouldDisableWorkspace);
-  }
+  lockTargets.forEach((el) => {
+    if (!el) return;
+    el.setAttribute('aria-disabled', String(shouldDisableWorkspace));
+    el.classList.toggle('ui-locked', shouldDisableWorkspace);
+  });
 
+  // Keep #mobileMenuBtn interactive so mobile users can open the drawer to reach Login
   const mobileMenuBtn = document.getElementById('mobileMenuBtn');
   if (mobileMenuBtn) {
     mobileMenuBtn.disabled = false;
-    mobileMenuBtn.classList.remove('opacity-50', 'pointer-events-none');
+    mobileMenuBtn.classList.remove('ui-locked', 'opacity-50', 'pointer-events-none');
   }
 
   // Keep #headerLoginBtn, #footerMoreMenu, and #langMenuSelect usable even when signed out
   const sidebarControls = document.querySelectorAll(
     '#sidebar select:not(#langMenuSelect), #sidebar button:not(#headerLoginBtn):not(#footerMenuBtn):not(#footerMoreMenu button), #sidebar input'
   );
-  sidebarControls.forEach(el => {
+  sidebarControls.forEach((el) => {
     if (shouldDisableWorkspace) {
       if (el.dataset.prevDisabled === undefined) {
         el.dataset.prevDisabled = el.disabled ? '1' : '0';
@@ -152,10 +149,11 @@ function syncInteractiveControlsDisabledState() {
   const loginBtn = document.getElementById('headerLoginBtn');
   if (loginBtn) {
     loginBtn.disabled = !navigator.onLine;
+    loginBtn.classList.remove('ui-locked');
   }
 
   // Always keep login/account modal controls enabled when browser is online
-  document.querySelectorAll('#cloudModal button, #cloudModal input, #cloudModal summary').forEach(el => {
+  document.querySelectorAll('#cloudModal button, #cloudModal input, #cloudModal summary').forEach((el) => {
     if (!navigator.onLine) {
       el.disabled = true;
     } else if (el.id !== 'authEmail' && el.id !== 'authPass') {
