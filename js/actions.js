@@ -586,16 +586,43 @@ export function openItemModal(itemId = null) {
   const whId = wh?.id;
   if (!whId) return;
 
-  const whLists = state.lists.filter(l => l.warehouseId === whId);
+  const whLists = state.lists
+  .filter(l => l.warehouseId === whId)
+  .sort((a, b) => (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' }));
+  
   const existing = itemId ? state.items.find(i => i.id === itemId) : null;
+  const isEditing = Boolean(existing);
+  const isGlobalAddView = !isEditing && (state.activeView === 'all' || state.activeView === 'alerts');
+  const showListSelector = isEditing || isGlobalAddView;
 
+  const fallbackListId = whLists[0]?.id || '';
   const targetListId = existing
-    ? existing.listId
-    : (state.activeView !== 'all' && state.activeView !== 'alerts' ? state.activeView : (whLists[0]?.id || ''));
+    ? (existing.listId || fallbackListId)
+    : (isGlobalAddView ? fallbackListId : (state.activeView || fallbackListId));
 
-  document.getElementById('itemModalTitle').textContent = existing ? t('editItemTitle') : t('addItem');
+  document.getElementById('itemModalTitle').textContent = isEditing ? t('editItemTitle') : t('addItem');
   document.getElementById('itemId').value = existing ? existing.id : '';
-  document.getElementById('itemListId').value = targetListId;
+  document.getElementById('itemHiddenListId').value = targetListId;
+
+  const listSelectorGroup = document.getElementById('itemListSelectorGroup');
+  const listSelect = document.getElementById('itemListSelect');
+  if (listSelectorGroup && listSelect) {
+    if (showListSelector) {
+      listSelect.innerHTML = whLists.map(l =>
+        `<option value="${escapeHtml(l.id)}">${escapeHtml(l.name)}</option>`
+      ).join('');
+      if (targetListId && whLists.some(l => l.id === targetListId)) {
+        listSelect.value = targetListId;
+      } else if (whLists.length > 0) {
+        listSelect.value = whLists[0].id;
+      }
+      listSelectorGroup.classList.remove('hidden');
+    } else {
+      listSelect.innerHTML = '';
+      listSelectorGroup.classList.add('hidden');
+    }
+  }
+
   document.getElementById('itemName').value = existing ? existing.name : '';
 
   const shelfSelect = document.getElementById('itemLocation');
@@ -711,10 +738,18 @@ export async function saveItemForm(e) {
   if (!whId) return;
 
   const existingId = document.getElementById('itemId').value;
+  const existingItem = existingId ? state.items.find(i => i.id === existingId) : null;
   const shelfSelect = document.getElementById('itemLocation');
   const locName = shelfSelect.disabled ? '' : (shelfSelect.value || '').trim();
 
-  let listId = document.getElementById('itemListId').value;
+  const listSelectorGroup = document.getElementById('itemListSelectorGroup');
+  const listSelect = document.getElementById('itemListSelect');
+  const isSelectorVisible = Boolean(listSelectorGroup && !listSelectorGroup.classList.contains('hidden') && listSelect);
+
+  let listId = isSelectorVisible
+    ? listSelect.value
+    : document.getElementById('itemHiddenListId').value;
+
   if (!listId) {
     const whLists = state.lists.filter(l => l.warehouseId === whId);
     listId = whLists[0]?.id || '';
@@ -769,6 +804,9 @@ export async function saveItemForm(e) {
   try {
     markLocalMutation(itemObj.id);
     if (listId) markLocalMutation(listId);
+    if (existingItem?.listId && existingItem.listId !== listId) {
+      markLocalMutation(existingItem.listId);
+    }
     await saveSubcollectionDoc(whId, 'items', itemObj);
     closeModal('itemModal');
     showToast(existingId ? t('itemUpdatedMsg') : t('itemAddedMsg'), 'success');

@@ -416,7 +416,9 @@ export function renderWarehouseSelector() {
 
 export function renderSidebarLists() {
   const whId = state.activeWarehouseId;
-  const whLists = state.lists.filter(l => l.warehouseId === whId);
+  const whLists = state.lists
+    .filter(l => l.warehouseId === whId)
+    .sort((a, b) => (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' }));
   const whItems = state.items.filter(i => i.warehouseId === whId);
   const lowItems = whItems.filter(i => Number(i.quantity) <= Number(i.minQuantity));
 
