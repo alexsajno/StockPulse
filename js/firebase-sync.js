@@ -1,11 +1,15 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js";
 import {
-  getAuth,
+ getAuth,
   GoogleAuthProvider,
+  EmailAuthProvider,
   signInWithPopup,
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
   signOut,
+  deleteUser,
+  reauthenticateWithPopup,
+  reauthenticateWithCredential,
   onAuthStateChanged
 } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js";
 import {
@@ -590,5 +594,69 @@ export async function removeWarehouseMemberFromCloud(whId, memberUid, memberEmai
     handleDbConnectionFailure(err);
     showToast(formatText('syncErrorMsg', { error: err.message }), 'error');
     return false;
+  }
+}
+
+export async function deleteUserAccountFromCloud(password = '') {
+  const user = auth?.currentUser;
+  if (!user) return { ok: false, reason: 'not-signed-in' };
+  if (!navigator.onLine || !state.isDbOnline) {
+    showToast(t('offlineActionBlockedError'), 'error');
+    return { ok: false, reason: 'offline' };
+  }
+
+  const runDelete = async () => {
+    // Optional: remove user from shared warehouses where they are a member (non-owner)
+    if (firestore) {
+      const memberWarehouses = (state.warehouses || []).filter(w => w.ownerUid !== user.uid);
+      for (const wh of memberWarehouses) {
+        try {
+          await updateDoc(doc(firestore, 'warehouses', wh.id), {
+            memberUids: arrayRemove(user.uid),
+            ...(user.email ? { memberEmails: arrayRemove(user.email) } : {})
+          });
+        } catch (_) {}
+      }
+    }
+
+    detachAllCloudListeners();
+    await deleteUser(user);
+    resetAppDataState();
+    state.currentUser = null;
+    state.isDbOnline = false;
+    updateAuthUI();
+    renderAll();
+    return { ok: true };
+  };
+
+  try {
+    return await runDelete();
+  } catch (err) {
+    if (err?.code === 'auth/requires-recent-login') {
+      const hasGoogle = user.providerData.some(p => p.providerId === GoogleAuthProvider.PROVIDER_ID);
+      const hasPassword = user.providerData.some(p => p.providerId === EmailAuthProvider.PROVIDER_ID);
+
+      try {
+        if (hasPassword && password) {
+          const cred = EmailAuthProvider.credential(user.email, password);
+          await reauthenticateWithCredential(user, cred);
+          return await runDelete();
+        }
+        if (hasGoogle) {
+          await reauthenticateWithPopup(user, new GoogleAuthProvider());
+          return await runDelete();
+        }
+        return { ok: false, reason: 'reauth-password-required' };
+      } catch (reauthErr) {
+        if (reauthErr?.code !== 'auth/popup-closed-by-user') {
+          showToast(reauthErr.message, 'error');
+        }
+        return { ok: false, reason: 'reauth-failed' };
+      }
+    }
+
+    console.error('Delete account failed:', err);
+    showToast(err.message, 'error');
+    return { ok: false, reason: err?.code || 'error' };
   }
 }

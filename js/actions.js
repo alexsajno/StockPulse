@@ -26,6 +26,7 @@ import {
   removeWarehouseMemberFromCloud,
   joinWarehouseByIdAndKey,
   submitJoinWarehouse,
+  deleteUserAccountFromCloud,
   handleDbConnectionFailure
 } from './firebase-sync.js';
 import {
@@ -100,6 +101,40 @@ export function closeFooterMenu() {
 export function copyAppUrl() {
   navigator.clipboard.writeText(window.location.href);
   showToast(t('appLinkCopiedMsg'), 'success');
+}
+
+// ==================== ACCOUNT ACTIONS ====================
+export async function deleteCurrentAccount() {
+  if (!state.currentUser) {
+    openModal('cloudModal');
+    showToast(t('signInRequiredMsg'), 'info');
+    return;
+  }
+  if (!navigator.onLine || !state.isDbOnline) {
+    handleDbConnectionFailure(new Error('offline'));
+    showToast(t('offlineActionBlockedError'), 'error');
+    return;
+  }
+
+  const confirmed = confirm(
+    t('deleteAccountConfirm') || 'Permanently delete your account? This cannot be undone.'
+  );
+  if (!confirmed) return;
+
+  let res = await deleteUserAccountFromCloud();
+
+  if (!res.ok && res.reason === 'reauth-password-required') {
+    const pw = prompt(
+      t('reauthPasswordPrompt') || 'Please enter your password to confirm account deletion:'
+    );
+    if (!pw) return;
+    res = await deleteUserAccountFromCloud(pw);
+  }
+
+  if (res.ok) {
+    closeModal('cloudModal');
+    showToast(t('accountDeletedMsg') || 'Account deleted.', 'success');
+  }
 }
 
 // ==================== WAREHOUSE ACTIONS ====================
@@ -217,8 +252,18 @@ export async function submitWarehouseNameForm(event) {
       await saveWarehouseDoc(newWh);
       await saveSubcollectionDoc(whId, 'lists', firstList);
       await saveSubcollectionDoc(whId, 'locations', firstShelf);
+
+      if (!state.warehouses.some(w => w.id === whId)) {
+        state.warehouses = [...(state.warehouses || []), newWh].sort((a, b) =>
+          (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' })
+        );
+      }
+      state.warehousesLoaded = true;
       state.activeWarehouseId = whId;
       localStorage.setItem('sp_active_wh', whId);
+      attachActiveWarehouseSubcollections();
+      renderAll();
+
       closeModal('warehouseNameModal');
       showToast(formatText('warehouseCreatedMsg', { warehouse: trimmedName }), 'success');
     } catch (err) {
@@ -335,10 +380,6 @@ export async function deleteCurrentWarehouse() {
 
   if (!isWarehouseOwner(wh)) {
     showToast(t('deleteWarehouseNotOwnerTooltip'), 'error');
-    return;
-  }
-  if (state.warehouses.length <= 1) {
-    showToast(t('deleteWarehouseLastTooltip'), 'error');
     return;
   }
 

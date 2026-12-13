@@ -364,8 +364,7 @@ export function renderWarehouseSelector() {
   }
 
   const delWrap = document.getElementById('deleteWarehouseWrapper');
-  const isLastWarehouse = state.warehouses.length <= 1;
-  const canDelete = Boolean(wh && owner && !isLastWarehouse);
+  const canDelete = Boolean(wh && owner);
 
   if (delWrap) {
     delWrap.classList.toggle('hidden', !canDelete);
