@@ -44,7 +44,7 @@
   <div id="sidebarBackdrop" class="fixed inset-0 bg-slate-900/50 z-30 hidden md:hidden" onclick="toggleSidebar(false)"></div>
 
   <!-- Sidebar Navigation -->
-  <aside id="sidebar" class="fixed md:sticky top-0 inset-y-0 start-0 z-40 w-72 bg-slate-900 text-slate-100 flex flex-col transition-transform duration-200 -translate-x-full rtl:translate-x-full md:translate-x-0 md:rtl:translate-x-0 h-screen shrink-0 shadow-xl md:shadow-none">
+  <aside id="sidebar" class="fixed md:sticky top-0 inset-y-0 start-0 z-40 w-72 bg-slate-900 text-slate-100 flex flex-col transition-transform duration-200 -translate-x-full rtl:translate-x-full md:translate-x-0 md:rtl:translate-x-0 h-dvh max-h-dvh overflow-hidden shrink-0 shadow-xl md:shadow-none">
     <!-- App Logo, Title & Login Button (Always enabled when online) -->
     <div class="p-4 border-b border-slate-800 flex items-center justify-between gap-2">
       <div class="flex items-center gap-2.5 min-w-0">
@@ -71,7 +71,7 @@
     </div>
 
     <!-- Lockable Sidebar Body (dimmed & disabled when signed out or offline) -->
-    <div id="sidebarLockedSections" class="flex-1 flex flex-col min-h-0">
+    <div id="sidebarLockedSections" class="flex-1 flex flex-col min-h-0 overflow-hidden">
       <!-- Active Warehouse Selector & Action Bar -->
       <div class="p-3.5 bg-slate-800/60 border-b border-slate-800 space-y-2.5">
         <div class="flex items-center justify-between">
