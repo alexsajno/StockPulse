@@ -420,7 +420,7 @@ export const I18N = {
     searchPlaceholder: "חיפוש פריטים",
     allLocations: "כל המדפים",
     filterAll: "כל המלאי",
-    filterLow: "מלאי נמוך בלבד",
+    filterLow: "מלאי נמוך",
     filterOk: "מלאי תקין",
     sortAlerts: "מיון: התראות תחילה",
     sortNameAsc: "מיון: שם א-ת",
