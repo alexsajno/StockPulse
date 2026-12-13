@@ -540,7 +540,6 @@ export function renderItems() {
     return (b.updatedAt || 0) - (a.updatedAt || 0);
   });
 
-  document.getElementById('viewBadge').textContent = items.length;
   const grid = document.getElementById('itemsGrid');
   const empty = document.getElementById('emptyState');
 
