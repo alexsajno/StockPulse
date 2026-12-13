@@ -105,11 +105,25 @@ function syncInteractiveControlsDisabledState() {
   const isSignedOut = !signedIn;
   const shouldDisableWorkspace = isSignedOut || (signedIn && isOffline);
 
-  const mainEl = document.querySelector('main');
-  if (mainEl) {
-    mainEl.setAttribute('aria-disabled', String(shouldDisableWorkspace));
-    mainEl.classList.toggle('opacity-50', shouldDisableWorkspace);
-    mainEl.classList.toggle('pointer-events-none', shouldDisableWorkspace);
+  // Keep #appHeader and #mobileMenuBtn interactive even when offline/signed out
+  const workspaceBody = document.getElementById('workspaceBody');
+  if (workspaceBody) {
+    workspaceBody.setAttribute('aria-disabled', String(shouldDisableWorkspace));
+    workspaceBody.classList.toggle('opacity-50', shouldDisableWorkspace);
+    workspaceBody.classList.toggle('pointer-events-none', shouldDisableWorkspace);
+  }
+
+  const headerActionsGroup = document.getElementById('headerActionsGroup');
+  if (headerActionsGroup) {
+    headerActionsGroup.setAttribute('aria-disabled', String(shouldDisableWorkspace));
+    headerActionsGroup.classList.toggle('opacity-50', shouldDisableWorkspace);
+    headerActionsGroup.classList.toggle('pointer-events-none', shouldDisableWorkspace);
+  }
+
+  const mobileMenuBtn = document.getElementById('mobileMenuBtn');
+  if (mobileMenuBtn) {
+    mobileMenuBtn.disabled = false;
+    mobileMenuBtn.classList.remove('opacity-50', 'pointer-events-none');
   }
 
   // Keep #headerLoginBtn, #footerMoreMenu, and #langMenuSelect usable even when signed out
@@ -798,6 +812,7 @@ function attachSidebarDropTargets() {
 }
 
 function attachSwipeAndDragHandlers() {
+  // Desktop drag-and-drop only; touch vertical scrolling stays smooth without opening the sidebar
   document.querySelectorAll('.swipe-card').forEach(card => {
     const itemId = card.getAttribute('data-item-id');
 
@@ -814,70 +829,6 @@ function attachSwipeAndDragHandlers() {
       card.classList.remove('dragging-item');
       highlightSidebarDropTarget(null);
       uiState.draggedItemId = null;
-    });
-
-    let startX = 0;
-    let startY = 0;
-    let touchMode = null;
-
-    card.addEventListener('touchstart', (e) => {
-      if (e.target.closest('button, img')) return;
-      startX = e.touches[0].clientX;
-      startY = e.touches[0].clientY;
-      touchMode = null;
-    }, { passive: true });
-
-    card.addEventListener('touchmove', (e) => {
-      const tx = e.touches[0].clientX;
-      const ty = e.touches[0].clientY;
-      const dx = tx - startX;
-      const dy = ty - startY;
-
-      if (!touchMode && (Math.abs(dy) > 18 || Math.abs(dx) > 22)) {
-        touchMode = 'listDrag';
-        uiState.draggedItemId = itemId;
-        card.classList.add('dragging-item');
-      }
-
-      if (touchMode === 'listDrag') {
-        toggleSidebar(true);
-        const sb = document.getElementById('sidebar');
-        const sbRect = sb.getBoundingClientRect();
-        if (tx <= sbRect.right + 24) {
-          const els = document.elementsFromPoint(Math.min(tx, sbRect.right - 10), ty);
-          const listEl = els.find(el => el.classList && el.classList.contains('sidebar-list-drop'));
-          const hoverListId = listEl ? listEl.getAttribute('data-drop-list-id') : null;
-          const draggedItem = state.items.find(i => i.id === itemId);
-          if (hoverListId && draggedItem && draggedItem.listId !== hoverListId) {
-            highlightSidebarDropTarget(hoverListId);
-          } else {
-            highlightSidebarDropTarget(null);
-          }
-        } else {
-          highlightSidebarDropTarget(null);
-        }
-      }
-    }, { passive: true });
-
-    card.addEventListener('touchend', async (e) => {
-      if (touchMode === 'listDrag') {
-        card.classList.remove('dragging-item');
-        const changedTouch = e.changedTouches && e.changedTouches[0];
-        let droppedListId = null;
-        if (changedTouch) {
-          const els = document.elementsFromPoint(changedTouch.clientX, changedTouch.clientY);
-          const listEl = els.find(el => el.classList && el.classList.contains('sidebar-list-drop'));
-          if (listEl) droppedListId = listEl.getAttribute('data-drop-list-id');
-        }
-        highlightSidebarDropTarget(null);
-        uiState.draggedItemId = null;
-        const draggedItem = state.items.find(i => i.id === itemId);
-        if (draggedItem && droppedListId && draggedItem.listId !== droppedListId && onMoveItemToSameListCallback) {
-          await onMoveItemToSameListCallback(itemId, droppedListId);
-          toggleSidebar(false);
-        }
-      }
-      touchMode = null;
     });
   });
 }

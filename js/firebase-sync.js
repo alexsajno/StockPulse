@@ -1,11 +1,12 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js";
 import {
- getAuth,
+  getAuth,
   GoogleAuthProvider,
   EmailAuthProvider,
   signInWithPopup,
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
+  sendPasswordResetEmail,
   signOut,
   deleteUser,
   reauthenticateWithPopup,
@@ -41,7 +42,7 @@ import {
   applyActiveSyncHighlightsToDom,
   markLocalMutation
 } from './state.js';
-import { t, formatText } from './i18n.js';
+import { t, formatText, getLocalizedAuthError } from './i18n.js';
 import {
   renderAll,
   renderItems,
@@ -274,7 +275,29 @@ export async function emailSignIn(isRegister) {
       showToast(t('signedInMsg'), 'success');
     }
   } catch (err) {
-    showToast(err.message, 'error');
+    showToast(getLocalizedAuthError(err, isRegister ? 'register' : 'login') || err.message, 'error');
+  }
+}
+
+export async function sendPasswordReset() {
+  if (!auth) return;
+  if (!navigator.onLine) {
+    showToast(t('offlineActionBlockedError'), 'error');
+    return;
+  }
+  const emailInput = document.getElementById('authEmail');
+  const email = (emailInput?.value || '').trim();
+  if (!email || !email.includes('@')) {
+    showToast(t('resetPasswordEnterEmailError'), 'error');
+    emailInput?.focus();
+    return;
+  }
+  try {
+    await sendPasswordResetEmail(auth, email);
+    showToast(formatText('resetPasswordSentMsg', { email }), 'success');
+  } catch (err) {
+    console.error('Password reset error:', err);
+    showToast(getLocalizedAuthError(err, 'login') || err.message, 'error');
   }
 }
 
@@ -606,7 +629,6 @@ export async function deleteUserAccountFromCloud(password = '') {
   }
 
   const runDelete = async () => {
-    // Optional: remove user from shared warehouses where they are a member (non-owner)
     if (firestore) {
       const memberWarehouses = (state.warehouses || []).filter(w => w.ownerUid !== user.uid);
       for (const wh of memberWarehouses) {

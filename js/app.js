@@ -3,6 +3,7 @@ import {
   initFirebase,
   signInWithGoogle,
   emailSignIn,
+  sendPasswordReset,
   signOutFirebase
 } from './firebase-sync.js';
 import {
@@ -135,11 +136,21 @@ const globalHandlers = {
   toggleSidebar,
   signInWithGoogle,
   emailSignIn,
+  resetPassword: sendPasswordReset,
   signOutFirebase
 };
 
 // Expose handlers globally for inline HTML attributes
 Object.assign(window, globalHandlers);
+
+function registerServiceWorker() {
+  if (!('serviceWorker' in navigator)) return;
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch((err) => {
+      console.warn('Service worker registration failed:', err);
+    });
+  });
+}
 
 function bindDirectListeners() {
   const loginBtn = document.getElementById('headerLoginBtn');
@@ -170,6 +181,7 @@ document.addEventListener('click', (e) => {
 function bootstrap() {
   Object.assign(window, globalHandlers);
   bindDirectListeners();
+  registerServiceWorker();
   checkEnvironmentWarnings();
   applyTranslations();
   renderAll();

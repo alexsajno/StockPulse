@@ -1,0 +1,19 @@
+{
+  "name": "StockPulse — Family & Home Inventory Manager",
+  "short_name": "StockPulse",
+  "description": "Track inventory quantities, shelving locations, and low-stock alerts across warehouses.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0f172a",
+  "theme_color": "#0f172a",
+  "icons": [
+    {
+      "src": "./icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
