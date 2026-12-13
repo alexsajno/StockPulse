@@ -717,6 +717,15 @@ async function fetchUserWarehousesFromServer(uidVal) {
   return snap.docs.map(d => ({ id: d.id, ...d.data() }));
 }
 
+export function getCurrentUserAuthProviders() {
+  const user = auth?.currentUser || state.currentUser;
+  const providers = Array.isArray(user?.providerData) ? user.providerData : [];
+  return {
+    hasPassword: providers.some(p => p.providerId === EmailAuthProvider.PROVIDER_ID),
+    hasGoogle: providers.some(p => p.providerId === GoogleAuthProvider.PROVIDER_ID)
+  };
+}
+
 export async function deleteUserAccountFromCloud(password = '') {
   const user = auth?.currentUser;
   if (!user) return { ok: false, reason: 'not-signed-in' };
@@ -725,7 +734,33 @@ export async function deleteUserAccountFromCloud(password = '') {
     return { ok: false, reason: 'offline' };
   }
 
-  const runDelete = async () => {
+  const { hasPassword, hasGoogle } = getCurrentUserAuthProviders();
+
+  // Re-authenticate FIRST before deleting any warehouses or Firestore data
+  try {
+    if (hasPassword) {
+      if (!password) {
+        return { ok: false, reason: 'reauth-password-required' };
+      }
+      const cred = EmailAuthProvider.credential(user.email, password);
+      await reauthenticateWithCredential(user, cred);
+    } else if (hasGoogle) {
+      await reauthenticateWithPopup(user, new GoogleAuthProvider());
+    }
+  } catch (reauthErr) {
+    if (reauthErr?.code === 'auth/popup-closed-by-user' || reauthErr?.code === 'auth/cancelled-popup-request') {
+      return { ok: false, reason: 'popup-closed' };
+    }
+    const localized = hasPassword ? getLocalizedAuthError(reauthErr, 'login') : null;
+    return {
+      ok: false,
+      reason: 'reauth-failed',
+      message: localized || reauthErr?.message || t('authLoginFailed')
+    };
+  }
+
+  // Only after confirmation + re-authentication succeeds, wipe owned warehouses and delete account
+  try {
     detachWarehouseListeners();
 
     if (firestore) {
@@ -772,36 +807,12 @@ export async function deleteUserAccountFromCloud(password = '') {
     updateAuthUI();
     renderAll();
     return { ok: true };
-  };
-
-  try {
-    return await runDelete();
   } catch (err) {
-    if (err?.code === 'auth/requires-recent-login') {
-      const hasGoogle = user.providerData.some(p => p.providerId === GoogleAuthProvider.PROVIDER_ID);
-      const hasPassword = user.providerData.some(p => p.providerId === EmailAuthProvider.PROVIDER_ID);
-
-      try {
-        if (hasPassword && password) {
-          const cred = EmailAuthProvider.credential(user.email, password);
-          await reauthenticateWithCredential(user, cred);
-          return await runDelete();
-        }
-        if (hasGoogle) {
-          await reauthenticateWithPopup(user, new GoogleAuthProvider());
-          return await runDelete();
-        }
-        return { ok: false, reason: 'reauth-password-required' };
-      } catch (reauthErr) {
-        if (reauthErr?.code !== 'auth/popup-closed-by-user') {
-          showToast(reauthErr.message, 'error');
-        }
-        return { ok: false, reason: 'reauth-failed' };
-      }
-    }
-
     console.error('Delete account failed:', err);
-    showToast(err.message, 'error');
-    return { ok: false, reason: err?.code || 'error' };
+    return {
+      ok: false,
+      reason: err?.code || 'error',
+      message: err?.message || t('authLoginFailed')
+    };
   }
 }

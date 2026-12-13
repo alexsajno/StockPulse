@@ -643,7 +643,7 @@
     </div>
   </div>
 
-  <!-- Warehouse Create / Rename / Delete Modal -->
+  <!-- 10. Warehouse Create / Rename / Delete Modal -->
   <div id="warehouseNameModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 modal-backdrop">
     <div class="bg-white rounded-2xl shadow-2xl max-w-sm w-full p-5 space-y-4">
       <div class="flex items-center justify-between">
@@ -660,6 +660,33 @@
           <button type="button" onclick="closeModal('warehouseNameModal')" class="px-4 py-2 rounded-xl border border-slate-200 text-sm font-semibold text-slate-700" data-i18n="cancelBtn">Cancel</button>
           <span id="warehouseNameSubmitWrapper" title="">
             <button id="warehouseNameSubmitBtn" type="submit" disabled class="px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white text-sm font-semibold transition" data-i18n="okBtn">OK</button>
+          </span>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 11. Delete Account Confirmation Modal -->
+  <div id="deleteAccountModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 modal-backdrop">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-sm w-full p-5 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 id="deleteAccountModalTitle" class="text-base font-bold text-slate-900" data-i18n="deleteAccountTitle">Delete Account</h3>
+        <button type="button" onclick="closeModal('deleteAccountModal')" class="p-1 text-slate-400 hover:text-slate-700" aria-label="Close">×</button>
+      </div>
+      <form id="deleteAccountForm" onsubmit="submitDeleteAccountForm(event)" class="space-y-4">
+        <div class="space-y-2.5">
+          <p id="deleteAccountPrompt" class="text-xs text-slate-600 leading-relaxed" data-i18n="deleteAccountConfirm">Permanently delete your account and any warehouses you own (including their lists, items, and shelves)? This cannot be undone.</p>
+          <p id="deleteAccountGoogleNote" class="hidden text-xs font-medium text-slate-700 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2" data-i18n="deleteAccountGoogleReauthNote">You will be asked to verify with Google before deletion completes.</p>
+          <div id="deleteAccountPasswordGroup" class="hidden space-y-1">
+            <label for="deleteAccountPasswordInput" class="block text-xs font-semibold text-slate-700" data-i18n="reauthPasswordPrompt">Please enter your password to confirm account deletion:</label>
+            <input id="deleteAccountPasswordInput" type="password" autocomplete="current-password" oninput="onDeleteAccountPasswordChanged()" placeholder="Password" data-i18n-placeholder="deleteAccountPasswordPlaceholder" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:border-brand-500" />
+          </div>
+          <p id="deleteAccountError" class="hidden text-xs font-medium text-rose-600"></p>
+        </div>
+        <div class="flex justify-end gap-2">
+          <button id="deleteAccountCancelBtn" type="button" onclick="closeModal('deleteAccountModal')" class="px-4 py-2 rounded-xl border border-slate-200 text-sm font-semibold text-slate-700" data-i18n="cancelBtn">Cancel</button>
+          <span id="deleteAccountSubmitWrapper" title="">
+            <button id="deleteAccountSubmitBtn" type="submit" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white text-sm font-semibold transition" data-i18n="deleteWarehouseConfirmBtn">Delete</button>
           </span>
         </div>
       </form>

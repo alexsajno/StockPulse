@@ -26,6 +26,7 @@ import {
   removeWarehouseMemberFromCloud,
   joinWarehouseByIdAndKey,
   submitJoinWarehouse,
+  getCurrentUserAuthProviders,
   deleteUserAccountFromCloud,
   handleDbConnectionFailure
 } from './firebase-sync.js';
@@ -45,6 +46,7 @@ import {
 let warehouseNameModalMode = 'create'; // 'create' | 'rename' | 'delete'
 let pendingDeleteWarehouseId = null;
 let customFieldsDraft = [];
+let isDeletingAccount = false;
 
 function requireOnlineAndSignedIn() {
   if (!state.currentUser) {
@@ -145,7 +147,42 @@ export function copyAppUrl() {
 }
 
 // ==================== ACCOUNT ACTIONS ====================
-export async function deleteCurrentAccount() {
+function syncDeleteAccountSubmitState() {
+  const { hasPassword } = getCurrentUserAuthProviders();
+  const passInput = document.getElementById('deleteAccountPasswordInput');
+  const submitBtn = document.getElementById('deleteAccountSubmitBtn');
+  const cancelBtn = document.getElementById('deleteAccountCancelBtn');
+  const wrapper = document.getElementById('deleteAccountSubmitWrapper');
+
+  if (!submitBtn) return;
+
+  if (isDeletingAccount) {
+    submitBtn.disabled = true;
+    if (cancelBtn) cancelBtn.disabled = true;
+    if (passInput) passInput.disabled = true;
+    return;
+  }
+
+  if (cancelBtn) cancelBtn.disabled = false;
+  if (passInput) passInput.disabled = false;
+
+  const isMissingPassword = Boolean(hasPassword && !(passInput?.value || ''));
+  const tooltipText = isMissingPassword ? t('deleteAccountPasswordEmptyTooltip') : '';
+  submitBtn.disabled = isMissingPassword;
+  submitBtn.title = tooltipText;
+  if (wrapper) wrapper.title = tooltipText;
+}
+
+export function onDeleteAccountPasswordChanged() {
+  const errEl = document.getElementById('deleteAccountError');
+  if (errEl) {
+    errEl.textContent = '';
+    errEl.classList.add('hidden');
+  }
+  syncDeleteAccountSubmitState();
+}
+
+export function deleteCurrentAccount() {
   if (!state.currentUser) {
     openModal('cloudModal');
     showToast(t('signInRequiredMsg'), 'info');
@@ -157,24 +194,107 @@ export async function deleteCurrentAccount() {
     return;
   }
 
-  const confirmed = confirm(
-    t('deleteAccountConfirm') || 'Permanently delete your account? This cannot be undone.'
-  );
-  if (!confirmed) return;
+  isDeletingAccount = false;
+  const { hasPassword, hasGoogle } = getCurrentUserAuthProviders();
 
-  let res = await deleteUserAccountFromCloud();
+  const titleEl = document.getElementById('deleteAccountModalTitle');
+  const promptEl = document.getElementById('deleteAccountPrompt');
+  const googleNoteEl = document.getElementById('deleteAccountGoogleNote');
+  const passwordGroup = document.getElementById('deleteAccountPasswordGroup');
+  const passwordInput = document.getElementById('deleteAccountPasswordInput');
+  const errEl = document.getElementById('deleteAccountError');
+  const submitBtn = document.getElementById('deleteAccountSubmitBtn');
 
-  if (!res.ok && res.reason === 'reauth-password-required') {
-    const pw = prompt(
-      t('reauthPasswordPrompt') || 'Please enter your password to confirm account deletion:'
-    );
-    if (!pw) return;
-    res = await deleteUserAccountFromCloud(pw);
+  if (titleEl) titleEl.textContent = t('deleteAccountTitle');
+  if (promptEl) promptEl.textContent = t('deleteAccountConfirm');
+
+  if (errEl) {
+    errEl.textContent = '';
+    errEl.classList.add('hidden');
   }
 
-  if (res.ok) {
-    closeModal('cloudModal');
-    showToast(t('accountDeletedMsg') || 'Account deleted.', 'success');
+  if (passwordInput) {
+    passwordInput.value = '';
+    passwordInput.required = hasPassword;
+  }
+  if (passwordGroup) {
+    passwordGroup.classList.toggle('hidden', !hasPassword);
+  }
+  if (googleNoteEl) {
+    const showGoogleNote = Boolean(!hasPassword && hasGoogle);
+    googleNoteEl.textContent = t('deleteAccountGoogleReauthNote');
+    googleNoteEl.classList.toggle('hidden', !showGoogleNote);
+  }
+  if (submitBtn) {
+    submitBtn.textContent = !hasPassword && hasGoogle
+      ? t('deleteAccountGoogleConfirmBtn')
+      : t('deleteWarehouseConfirmBtn');
+  }
+
+  syncDeleteAccountSubmitState();
+  openModal('deleteAccountModal');
+
+  if (hasPassword) {
+    setTimeout(() => passwordInput?.focus(), 0);
+  }
+}
+
+export async function submitDeleteAccountForm(event) {
+  event.preventDefault();
+  if (isDeletingAccount) return;
+
+  if (!state.currentUser) {
+    closeModal('deleteAccountModal');
+    openModal('cloudModal');
+    showToast(t('signInRequiredMsg'), 'info');
+    return;
+  }
+  if (!navigator.onLine || !state.isDbOnline) {
+    handleDbConnectionFailure(new Error('offline'));
+    showToast(t('offlineActionBlockedError'), 'error');
+    return;
+  }
+
+  const { hasPassword } = getCurrentUserAuthProviders();
+  const passwordInput = document.getElementById('deleteAccountPasswordInput');
+  const errEl = document.getElementById('deleteAccountError');
+  const password = passwordInput?.value || '';
+
+  if (hasPassword && !password) {
+    if (errEl) {
+      errEl.textContent = t('deleteAccountPasswordEmptyTooltip');
+      errEl.classList.remove('hidden');
+    }
+    syncDeleteAccountSubmitState();
+    passwordInput?.focus();
+    return;
+  }
+
+  isDeletingAccount = true;
+  syncDeleteAccountSubmitState();
+
+  try {
+    const res = await deleteUserAccountFromCloud(hasPassword ? password : '');
+
+    if (res.ok) {
+      if (passwordInput) passwordInput.value = '';
+      closeModal('deleteAccountModal');
+      closeModal('cloudModal');
+      showToast(t('accountDeletedMsg'), 'success');
+      return;
+    }
+
+    if (res.reason !== 'popup-closed' && errEl) {
+      errEl.textContent = res.message || t('authLoginFailed');
+      errEl.classList.remove('hidden');
+    }
+    if (hasPassword && passwordInput) {
+      passwordInput.focus();
+      passwordInput.select();
+    }
+  } finally {
+    isDeletingAccount = false;
+    syncDeleteAccountSubmitState();
   }
 }
 

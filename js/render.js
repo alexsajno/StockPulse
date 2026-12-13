@@ -840,6 +840,16 @@ function clearAuthFormInputs() {
   if (passEl) passEl.value = '';
 }
 
+function clearDeleteAccountFormInputs() {
+  const passEl = document.getElementById('deleteAccountPasswordInput');
+  const errEl = document.getElementById('deleteAccountError');
+  if (passEl) passEl.value = '';
+  if (errEl) {
+    errEl.textContent = '';
+    errEl.classList.add('hidden');
+  }
+}
+
 export function openModal(id) {
   const el = document.getElementById(id);
   if (!el) return;
@@ -858,6 +868,8 @@ export function closeModal(id) {
   if (id === 'cloudModal') {
     clearAuthFormInputs();
     syncInteractiveControlsDisabledState();
+  } else if (id === 'deleteAccountModal') {
+    clearDeleteAccountFormInputs();
   }
 }
 
