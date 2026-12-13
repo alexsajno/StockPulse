@@ -643,14 +643,16 @@
     </div>
   </div>
 
-  <!-- Warehouse Create / Rename Modal -->
+  <!-- Warehouse Create / Rename / Delete Modal -->
   <div id="warehouseNameModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 modal-backdrop">
     <div class="bg-white rounded-2xl shadow-2xl max-w-sm w-full p-5 space-y-4">
       <div class="flex items-center justify-between">
         <h3 id="warehouseNameModalTitle" class="text-base font-bold text-slate-900">New Warehouse Name</h3>
+        <button type="button" onclick="closeModal('warehouseNameModal')" class="p-1 text-slate-400 hover:text-slate-700" aria-label="Close">×</button>
       </div>
       <form id="warehouseNameForm" onsubmit="submitWarehouseNameForm(event)" class="space-y-4">
         <div>
+          <p id="warehouseNamePrompt" class="hidden text-xs text-slate-600 mb-2"></p>
           <input id="warehouseNameInput" type="text" oninput="onWarehouseNameInputChanged()" placeholder="e.g., Vacation Cabin, Office" data-i18n-placeholder="warehouseNamePlaceholder" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:border-brand-500" />
           <p id="warehouseNameError" class="hidden mt-1.5 text-xs font-medium text-rose-600"></p>
         </div>

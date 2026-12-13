@@ -42,7 +42,8 @@ import {
   showToast
 } from './render.js';
 
-let warehouseNameModalMode = 'create'; // 'create' | 'rename'
+let warehouseNameModalMode = 'create'; // 'create' | 'rename' | 'delete'
+let pendingDeleteWarehouseId = null;
 let customFieldsDraft = [];
 
 function requireOnlineAndSignedIn() {
@@ -69,6 +70,46 @@ function syncWarehouseSubmitButtonState() {
   btn.disabled = isEmpty;
   btn.title = tooltipText;
   if (wrapper) wrapper.title = tooltipText;
+}
+
+function setWarehouseSubmitButtonMode(mode) {
+  const btn = document.getElementById('warehouseNameSubmitBtn');
+  if (!btn) return;
+
+  if (mode === 'delete') {
+    btn.textContent = t('deleteWarehouseConfirmBtn');
+    btn.className = 'px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white text-sm font-semibold transition';
+  } else {
+    btn.textContent = t('okBtn');
+    btn.className = 'px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white text-sm font-semibold transition';
+  }
+}
+
+function configureWarehouseNameModal({ mode, title, promptText = '', value = '', placeholder = '' }) {
+  warehouseNameModalMode = mode;
+
+  const titleEl = document.getElementById('warehouseNameModalTitle');
+  const promptEl = document.getElementById('warehouseNamePrompt');
+  const input = document.getElementById('warehouseNameInput');
+  const errEl = document.getElementById('warehouseNameError');
+
+  if (titleEl) titleEl.textContent = title;
+  if (promptEl) {
+    promptEl.textContent = promptText;
+    promptEl.classList.toggle('hidden', !promptText);
+  }
+  if (input) {
+    input.value = value;
+    input.placeholder = placeholder;
+  }
+  if (errEl) {
+    errEl.textContent = '';
+    errEl.classList.add('hidden');
+  }
+
+  setWarehouseSubmitButtonMode(mode);
+  syncWarehouseSubmitButtonState();
+  openModal('warehouseNameModal');
 }
 
 export function onWarehouseNameInputChanged() {
@@ -150,23 +191,13 @@ export async function switchWarehouse(whId) {
 
 export function createNewWarehousePrompt() {
   if (!requireOnlineAndSignedIn()) return;
-  warehouseNameModalMode = 'create';
-  const titleEl = document.getElementById('warehouseNameModalTitle');
+  pendingDeleteWarehouseId = null;
+  configureWarehouseNameModal({
+    mode: 'create',
+    title: t('newWarehouseTitle'),
+    placeholder: t('warehouseNamePlaceholder')
+  });
   const input = document.getElementById('warehouseNameInput');
-  const errEl = document.getElementById('warehouseNameError');
-
-  if (titleEl) titleEl.textContent = t('newWarehouseTitle');
-  if (input) {
-    input.value = '';
-    input.placeholder = t('warehouseNamePlaceholder');
-  }
-  if (errEl) {
-    errEl.textContent = '';
-    errEl.classList.add('hidden');
-  }
-
-  syncWarehouseSubmitButtonState();
-  openModal('warehouseNameModal');
   setTimeout(() => input?.focus(), 0);
 }
 
@@ -179,23 +210,14 @@ export function renameCurrentWarehousePrompt() {
     return;
   }
 
-  warehouseNameModalMode = 'rename';
-  const titleEl = document.getElementById('warehouseNameModalTitle');
+  pendingDeleteWarehouseId = null;
+  configureWarehouseNameModal({
+    mode: 'rename',
+    title: t('renameWarehouseTitle'),
+    value: wh.name || '',
+    placeholder: t('warehouseNamePlaceholder')
+  });
   const input = document.getElementById('warehouseNameInput');
-  const errEl = document.getElementById('warehouseNameError');
-
-  if (titleEl) titleEl.textContent = t('renameWarehouseTitle');
-  if (input) {
-    input.value = wh.name || '';
-    input.placeholder = t('warehouseNamePlaceholder');
-  }
-  if (errEl) {
-    errEl.textContent = '';
-    errEl.classList.add('hidden');
-  }
-
-  syncWarehouseSubmitButtonState();
-  openModal('warehouseNameModal');
   setTimeout(() => {
     input?.focus();
     input?.select();
@@ -213,6 +235,44 @@ export async function submitWarehouseNameForm(event) {
   if (!trimmedName) {
     syncWarehouseSubmitButtonState();
     input?.focus();
+    return;
+  }
+
+  if (warehouseNameModalMode === 'delete') {
+    const targetWh =
+      (state.warehouses || []).find(w => w.id === pendingDeleteWarehouseId) || getActiveWarehouse();
+
+    if (!targetWh) {
+      pendingDeleteWarehouseId = null;
+      closeModal('warehouseNameModal');
+      return;
+    }
+
+    if (!isWarehouseOwner(targetWh)) {
+      showToast(t('deleteWarehouseNotOwnerTooltip'), 'error');
+      return;
+    }
+
+    const expectedName = (targetWh.name || '').trim();
+    if (trimmedName !== expectedName) {
+      if (errEl) {
+        errEl.textContent = formatText('deleteWarehouseMismatchError', { warehouse: expectedName });
+        errEl.classList.remove('hidden');
+      }
+      input?.focus();
+      input?.select();
+      return;
+    }
+
+    try {
+      await deleteWarehouseWithData(targetWh.id);
+      pendingDeleteWarehouseId = null;
+      closeModal('warehouseNameModal');
+      closeModal('warehouseModal');
+      showToast(formatText('warehouseDeletedMsg', { warehouse: expectedName }), 'success');
+    } catch (err) {
+      showToast(formatText('syncErrorMsg', { error: err.message }), 'error');
+    }
     return;
   }
 
@@ -373,7 +433,7 @@ export function copyInviteCode() {
   showToast(t('inviteCopiedMsg'), 'success');
 }
 
-export async function deleteCurrentWarehouse() {
+export function deleteCurrentWarehouse() {
   if (!requireOnlineAndSignedIn()) return;
   const wh = getActiveWarehouse();
   if (!wh) return;
@@ -383,15 +443,16 @@ export async function deleteCurrentWarehouse() {
     return;
   }
 
-  if (!confirm(formatText('deleteWarehouseConfirm', { warehouse: wh.name }))) return;
-
-  try {
-    await deleteWarehouseWithData(wh.id);
-    closeModal('warehouseModal');
-    showToast(formatText('warehouseDeletedMsg', { warehouse: wh.name }), 'success');
-  } catch (err) {
-    showToast(formatText('syncErrorMsg', { error: err.message }), 'error');
-  }
+  pendingDeleteWarehouseId = wh.id;
+  configureWarehouseNameModal({
+    mode: 'delete',
+    title: t('deleteWarehouseTitle'),
+    promptText: formatText('deleteWarehousePrompt', { warehouse: wh.name || '' }),
+    value: '',
+    placeholder: wh.name || t('warehouseNamePlaceholder')
+  });
+  const input = document.getElementById('warehouseNameInput');
+  setTimeout(() => input?.focus(), 0);
 }
 
 export async function leaveCurrentWarehouse() {
@@ -587,9 +648,9 @@ export function openItemModal(itemId = null) {
   if (!whId) return;
 
   const whLists = state.lists
-  .filter(l => l.warehouseId === whId)
-  .sort((a, b) => (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' }));
-  
+    .filter(l => l.warehouseId === whId)
+    .sort((a, b) => (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' }));
+
   const existing = itemId ? state.items.find(i => i.id === itemId) : null;
   const isEditing = Boolean(existing);
   const isGlobalAddView = !isEditing && (state.activeView === 'all' || state.activeView === 'alerts');
