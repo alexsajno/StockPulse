@@ -79,6 +79,26 @@ function isUserSignedIn() {
   return Boolean(signedInPanel && !signedInPanel.classList.contains('hidden'));
 }
 
+function hasActiveWarehouse() {
+  const wh = getActiveWarehouse();
+  return Boolean(wh && Array.isArray(state.warehouses) && state.warehouses.length > 0);
+}
+
+function syncWarehouseSelectState() {
+  const sel = document.getElementById('warehouseSelect');
+  if (!sel) return;
+
+  const isOffline = !(state.isDbOnline && navigator.onLine);
+  const signedIn = isUserSignedIn();
+  const shouldDisableWorkspace = !signedIn || (signedIn && isOffline);
+  const noWarehouse = !hasActiveWarehouse();
+  const disabled = shouldDisableWorkspace || noWarehouse;
+
+  sel.disabled = disabled;
+  sel.classList.toggle('opacity-50', noWarehouse);
+  sel.classList.toggle('cursor-not-allowed', noWarehouse);
+}
+
 function syncInteractiveControlsDisabledState() {
   const isOffline = !(state.isDbOnline && navigator.onLine);
   const signedIn = isUserSignedIn();
@@ -107,6 +127,8 @@ function syncInteractiveControlsDisabledState() {
       delete el.dataset.prevDisabled;
     }
   });
+
+  syncWarehouseSelectState();
 
   const langSelect = document.getElementById('langMenuSelect');
   if (langSelect) {
@@ -346,11 +368,17 @@ export function renderWarehouseSelector() {
   const sel = document.getElementById('warehouseSelect');
   if (!sel) return;
 
-  sel.innerHTML = state.warehouses.map(w =>
+  const warehouses = Array.isArray(state.warehouses) ? state.warehouses : [];
+  sel.innerHTML = warehouses.map(w =>
     `<option value="${escapeHtml(w.id)}" ${w.id === state.activeWarehouseId ? 'selected' : ''}>${escapeHtml(w.name)}</option>`
   ).join('');
 
   const wh = getActiveWarehouse();
+  const hasWh = Boolean(wh && warehouses.length > 0);
+  sel.disabled = !hasWh;
+  sel.classList.toggle('opacity-50', !hasWh);
+  sel.classList.toggle('cursor-not-allowed', !hasWh);
+
   const owner = isWarehouseOwner(wh);
   const canRename = Boolean(wh && owner);
   const renameBtn = document.getElementById('renameWarehouseBtn');
