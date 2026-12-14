@@ -1002,5 +1002,5 @@ export function showToast(message, type = 'info') {
   toastDismissTimer = setTimeout(() => {
     div.remove();
     toastDismissTimer = null;
-  }, 4200);
+  }, 2000);
 }
