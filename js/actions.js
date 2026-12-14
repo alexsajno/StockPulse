@@ -48,18 +48,60 @@ let pendingDeleteWarehouseId = null;
 let customFieldsDraft = [];
 let isDeletingAccount = false;
 
-function requireOnlineAndSignedIn() {
+function isOfflineNow() {
+  return !state.isDbOnline || !navigator.onLine;
+}
+
+function requireSignedIn() {
   if (!state.currentUser) {
     openModal('cloudModal');
     showToast(t('signInRequiredMsg'), 'info');
     return false;
   }
-  if (!state.isDbOnline || !navigator.onLine) {
+  return true;
+}
+
+function requireOnlineAndSignedIn() {
+  if (!requireSignedIn()) return false;
+  if (isOfflineNow()) {
     handleDbConnectionFailure(new Error('offline'));
     showToast(t('offlineActionBlockedError'), 'error');
     return false;
   }
   return true;
+}
+
+function upsertLocalItem(itemObj) {
+  const idx = state.items.findIndex(i => i.id === itemObj.id);
+  if (idx >= 0) {
+    state.items[idx] = { ...itemObj };
+  } else {
+    state.items.push({ ...itemObj });
+  }
+}
+
+function removeLocalItem(itemId) {
+  state.items = state.items.filter(i => i.id !== itemId);
+}
+
+function upsertLocalList(listObj) {
+  const idx = state.lists.findIndex(l => l.id === listObj.id && l.warehouseId === listObj.warehouseId);
+  if (idx >= 0) {
+    state.lists[idx] = { ...listObj };
+  } else {
+    state.lists.push({ ...listObj });
+  }
+}
+
+function removeLocalList(whId, listId) {
+  state.lists = state.lists.filter(l => !(l.id === listId && l.warehouseId === whId));
+  state.items = state.items.filter(i => !(i.warehouseId === whId && i.listId === listId));
+}
+
+function syncWarehouseSubcollectionsIfOnline() {
+  if (!isOfflineNow()) {
+    attachActiveWarehouseSubcollections();
+  }
 }
 
 function syncWarehouseSubmitButtonState() {
@@ -183,16 +225,7 @@ export function onDeleteAccountPasswordChanged() {
 }
 
 export function deleteCurrentAccount() {
-  if (!state.currentUser) {
-    openModal('cloudModal');
-    showToast(t('signInRequiredMsg'), 'info');
-    return;
-  }
-  if (!navigator.onLine || !state.isDbOnline) {
-    handleDbConnectionFailure(new Error('offline'));
-    showToast(t('offlineActionBlockedError'), 'error');
-    return;
-  }
+  if (!requireOnlineAndSignedIn()) return;
 
   isDeletingAccount = false;
   const { hasPassword, hasGoogle } = getCurrentUserAuthProviders();
@@ -249,7 +282,7 @@ export async function submitDeleteAccountForm(event) {
     showToast(t('signInRequiredMsg'), 'info');
     return;
   }
-  if (!navigator.onLine || !state.isDbOnline) {
+  if (isOfflineNow()) {
     handleDbConnectionFailure(new Error('offline'));
     showToast(t('offlineActionBlockedError'), 'error');
     return;
@@ -300,12 +333,12 @@ export async function submitDeleteAccountForm(event) {
 
 // ==================== WAREHOUSE ACTIONS ====================
 export async function switchWarehouse(whId) {
-  if (!requireOnlineAndSignedIn()) return;
+  if (!requireSignedIn()) return;
   if (!state.warehouses.some(w => w.id === whId)) return;
   state.activeWarehouseId = whId;
   localStorage.setItem('sp_active_wh', whId);
   ensureValidActiveView();
-  attachActiveWarehouseSubcollections();
+  syncWarehouseSubcollectionsIfOnline();
   renderAll();
 }
 
@@ -322,7 +355,7 @@ export function createNewWarehousePrompt() {
 }
 
 export function renameCurrentWarehousePrompt() {
-  if (!requireOnlineAndSignedIn()) return;
+  if (!requireSignedIn()) return;
   const wh = getActiveWarehouse();
   if (!wh) return;
   if (!isWarehouseOwner(wh)) {
@@ -346,8 +379,13 @@ export function renameCurrentWarehousePrompt() {
 
 export async function submitWarehouseNameForm(event) {
   event.preventDefault();
-  if (!requireOnlineAndSignedIn()) return;
-
+  
+  if (warehouseNameModalMode === 'create' || warehouseNameModalMode === 'delete') {
+    if (!requireOnlineAndSignedIn()) return;
+  } else if (!requireSignedIn()) {
+    return;
+  }
+  
   const input = document.getElementById('warehouseNameInput');
   const errEl = document.getElementById('warehouseNameError');
   const trimmedName = (input?.value || '').trim();
@@ -386,6 +424,22 @@ export async function submitWarehouseNameForm(event) {
 
     try {
       await deleteWarehouseWithData(targetWh.id);
+      if (isOfflineNow()) {
+        state.warehouses = state.warehouses.filter(w => w.id !== targetWh.id);
+        state.lists = state.lists.filter(l => l.warehouseId !== targetWh.id);
+        state.items = state.items.filter(i => i.warehouseId !== targetWh.id);
+        state.locations = state.locations.filter(loc => loc.warehouseId !== targetWh.id);
+        if (state.activeWarehouseId === targetWh.id) {
+          state.activeWarehouseId = state.warehouses[0]?.id || null;
+          if (state.activeWarehouseId) {
+            localStorage.setItem('sp_active_wh', state.activeWarehouseId);
+          } else {
+            localStorage.removeItem('sp_active_wh');
+          }
+        }
+        ensureValidActiveView();
+        renderAll();
+      }
       pendingDeleteWarehouseId = null;
       closeModal('warehouseNameModal');
       closeModal('warehouseModal');
@@ -420,7 +474,7 @@ export async function submitWarehouseNameForm(event) {
       ownerUid: user.uid,
       memberUids: [user.uid],
       memberEmails: user.email ? [user.email] : [],
-      cloudSynced: true,
+      cloudSynced: !isOfflineNow(),
       updatedAt: Date.now()
     };
     const firstList = { id: uid('lst'), warehouseId: whId, name: t('defaultListName'), updatedAt: Date.now() };
@@ -438,10 +492,12 @@ export async function submitWarehouseNameForm(event) {
           (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' })
         );
       }
+      if (!state.lists.some(l => l.id === firstList.id)) state.lists.push(firstList);
+      if (!state.locations.some(loc => loc.id === firstShelf.id)) state.locations.push(firstShelf);
       state.warehousesLoaded = true;
       state.activeWarehouseId = whId;
       localStorage.setItem('sp_active_wh', whId);
-      attachActiveWarehouseSubcollections();
+      syncWarehouseSubcollectionsIfOnline();
       renderAll();
 
       closeModal('warehouseNameModal');
@@ -482,6 +538,9 @@ export async function submitWarehouseNameForm(event) {
     const updatedAt = Date.now();
     markLocalMutation(wh.id);
     await updateWarehouseFields(wh.id, { name: trimmedName, updatedAt });
+    wh.name = trimmedName;
+    wh.updatedAt = updatedAt;
+    renderAll();
     closeModal('warehouseNameModal');
     showToast(t('warehouseRenamedMsg'), 'success');
   } catch (err) {
@@ -490,7 +549,7 @@ export async function submitWarehouseNameForm(event) {
 }
 
 export function openWarehouseModal() {
-  if (!requireOnlineAndSignedIn()) return;
+  if (!requireSignedIn()) return;
   const wh = getActiveWarehouse();
   if (!wh) return;
 
@@ -514,7 +573,7 @@ export function openWarehouseModal() {
 }
 
 export async function regenerateWarehouseKey() {
-  if (!requireOnlineAndSignedIn()) return;
+  if (!requireSignedIn()) return;
   const wh = getActiveWarehouse();
   if (!wh) return;
   if (!isWarehouseOwner(wh)) {
@@ -528,6 +587,7 @@ export async function regenerateWarehouseKey() {
     markLocalMutation(wh.id);
     await updateWarehouseFields(wh.id, { accessKey: nextKey, updatedAt });
     wh.accessKey = nextKey;
+    wh.updatedAt = updatedAt;
     const urlInput = document.getElementById('whShareLinkInput');
     const codeInput = document.getElementById('whAccessKeyInput');
     if (urlInput) urlInput.value = buildWarehouseShareUrl(wh.id, nextKey);
@@ -576,7 +636,7 @@ export function deleteCurrentWarehouse() {
 }
 
 export async function leaveCurrentWarehouse() {
-  if (!requireOnlineAndSignedIn()) return;
+  if (!requireSignedIn()) return;
   const wh = getActiveWarehouse();
   if (!wh || isWarehouseOwner(wh)) return;
 
@@ -590,7 +650,7 @@ export async function leaveCurrentWarehouse() {
 }
 
 export async function removeWarehouseMember(memberUid, memberEmail = '') {
-  if (!requireOnlineAndSignedIn()) return;
+  if (!requireSignedIn()) return;
   const wh = getActiveWarehouse();
   if (!wh) return;
 
@@ -640,7 +700,7 @@ export function selectView(view) {
 }
 
 export function openListModal(listId = null) {
-  if (!requireOnlineAndSignedIn()) return;
+  if (!requireSignedIn()) return;
   const wh = getActiveWarehouse();
   if (!wh) return;
   const existing = listId ? state.lists.find(l => l.id === listId && l.warehouseId === wh.id) : null;
@@ -651,7 +711,7 @@ export function openListModal(listId = null) {
 }
 
 export async function saveListForm() {
-  if (!requireOnlineAndSignedIn()) return;
+  if (!requireSignedIn()) return;
   const name = document.getElementById('listNameInput').value.trim();
   const wh = getActiveWarehouse();
   const whId = wh?.id;
@@ -669,6 +729,7 @@ export async function saveListForm() {
         const updated = { ...lst, warehouseId: whId, name, updatedAt: Date.now() };
         markLocalMutation(lst.id);
         await saveSubcollectionDoc(whId, 'lists', updated);
+        upsertLocalList(updated);
       }
     } else {
       const newList = {
@@ -679,9 +740,13 @@ export async function saveListForm() {
       };
       markLocalMutation(newList.id);
       await saveSubcollectionDoc(whId, 'lists', newList);
+      upsertLocalList(newList);
       state.activeView = newList.id;
     }
 
+    if (isOfflineNow()) {
+      renderAll();
+    }
     closeModal('listModal');
     showToast(t('listSavedMsg'), 'success');
   } catch (err) {
@@ -690,7 +755,7 @@ export async function saveListForm() {
 }
 
 export async function deleteList(listId) {
-  if (!requireOnlineAndSignedIn()) return;
+  if (!requireSignedIn()) return;
   const wh = getActiveWarehouse();
   const whId = wh?.id;
   if (!whId) return;
@@ -704,6 +769,7 @@ export async function deleteList(listId) {
       await deleteSubcollectionDoc(whId, 'items', it.id);
     }
     await deleteSubcollectionDoc(whId, 'lists', listId);
+    removeLocalList(whId, listId);
     ensureValidActiveView();
     renderAll();
     showToast(t('listDeletedMsg'), 'success');
@@ -714,7 +780,7 @@ export async function deleteList(listId) {
 
 // ==================== ITEM CRUD & DRAG/MOVE ====================
 export async function moveItemToSameWarehouseList(itemId, targetListId) {
-  if (!requireOnlineAndSignedIn()) return;
+  if (!requireSignedIn()) return;
   const item = state.items.find(i => i.id === itemId);
   const targetList = state.lists.find(l => l.id === targetListId);
   if (!item || !targetList || item.listId === targetListId) return;
@@ -724,6 +790,10 @@ export async function moveItemToSameWarehouseList(itemId, targetListId) {
     markLocalMutation(item.id);
     markLocalMutation(targetListId);
     await saveSubcollectionDoc(item.warehouseId, 'items', updated);
+    upsertLocalItem(updated);
+    if (isOfflineNow()) {
+      renderAll();
+    }
     showToast(formatText('movedItemToListMsg', { item: item.name, list: targetList.name }), 'success');
   } catch (err) {
     showToast(formatText('syncErrorMsg', { error: err.message }), 'error');
@@ -731,7 +801,7 @@ export async function moveItemToSameWarehouseList(itemId, targetListId) {
 }
 
 export async function adjustItemQty(itemId, delta) {
-  if (!requireOnlineAndSignedIn()) return;
+  if (!requireSignedIn()) return;
   const item = state.items.find(i => i.id === itemId);
   if (!item) return;
 
@@ -741,6 +811,10 @@ export async function adjustItemQty(itemId, delta) {
     markLocalMutation(item.id);
     if (item.listId) markLocalMutation(item.listId);
     await saveSubcollectionDoc(item.warehouseId, 'items', updated);
+    upsertLocalItem(updated);
+    if (isOfflineNow()) {
+      renderAll();
+    }
   } catch (err) {
     showToast(formatText('syncErrorMsg', { error: err.message }), 'error');
   }
@@ -762,7 +836,7 @@ function resolveCustomFieldInputSpec(fieldType) {
 }
 
 export function openItemModal(itemId = null) {
-  if (!requireOnlineAndSignedIn()) return;
+  if (!requireSignedIn()) return;
   const wh = getActiveWarehouse();
   const whId = wh?.id;
   if (!whId) return;
@@ -912,7 +986,7 @@ export function clearItemPhoto() {
 
 export async function saveItemForm(e) {
   e.preventDefault();
-  if (!requireOnlineAndSignedIn()) return;
+  if (!requireSignedIn()) return;
 
   const wh = getActiveWarehouse();
   const whId = wh?.id;
@@ -989,6 +1063,10 @@ export async function saveItemForm(e) {
       markLocalMutation(existingItem.listId);
     }
     await saveSubcollectionDoc(whId, 'items', itemObj);
+    upsertLocalItem(itemObj);
+    if (isOfflineNow()) {
+      renderAll();
+    }
     closeModal('itemModal');
     showToast(existingId ? t('itemUpdatedMsg') : t('itemAddedMsg'), 'success');
   } catch (err) {
@@ -997,7 +1075,7 @@ export async function saveItemForm(e) {
 }
 
 export async function duplicateItem(itemId) {
-  if (!requireOnlineAndSignedIn()) return;
+  if (!requireSignedIn()) return;
   const orig = state.items.find(i => i.id === itemId);
   if (!orig) return;
 
@@ -1012,6 +1090,10 @@ export async function duplicateItem(itemId) {
     markLocalMutation(copy.id);
     if (copy.listId) markLocalMutation(copy.listId);
     await saveSubcollectionDoc(copy.warehouseId, 'items', copy);
+    upsertLocalItem(copy);
+    if (isOfflineNow()) {
+      renderAll();
+    }
     showToast(t('itemDuplicatedMsg'), 'success');
   } catch (err) {
     showToast(formatText('syncErrorMsg', { error: err.message }), 'error');
@@ -1019,7 +1101,7 @@ export async function duplicateItem(itemId) {
 }
 
 export function openMoveModal(itemId) {
-  if (!requireOnlineAndSignedIn()) return;
+  if (!requireSignedIn()) return;
   const item = state.items.find(i => i.id === itemId);
   if (!item) return;
   uiState.movingItemId = itemId;
@@ -1061,7 +1143,7 @@ export function onMoveWarehouseChanged() {
 }
 
 export async function confirmMoveItem() {
-  if (!requireOnlineAndSignedIn()) return;
+  if (!requireSignedIn()) return;
   const item = state.items.find(i => i.id === uiState.movingItemId);
   if (!item) {
     closeModal('moveModal');
@@ -1079,6 +1161,7 @@ export async function confirmMoveItem() {
       const newList = { id: uid('lst'), warehouseId: targetWhId, name: t('defaultListName'), updatedAt: Date.now() };
       markLocalMutation(newList.id);
       await saveSubcollectionDoc(targetWhId, 'lists', newList);
+      upsertLocalList(newList);
       targetListId = newList.id;
     }
 
@@ -1093,12 +1176,14 @@ export async function confirmMoveItem() {
     markLocalMutation(movedItem.id);
     if (targetListId) markLocalMutation(targetListId);
     await saveSubcollectionDoc(targetWhId, 'items', movedItem);
+    upsertLocalItem(movedItem);
+
     if (oldWhId !== targetWhId) {
       await deleteSubcollectionDoc(oldWhId, 'items', item.id);
       state.activeWarehouseId = targetWhId;
       localStorage.setItem('sp_active_wh', targetWhId);
       state.activeView = targetListId;
-      attachActiveWarehouseSubcollections();
+      syncWarehouseSubcollectionsIfOnline();
     }
 
     closeModal('moveModal');
@@ -1110,7 +1195,7 @@ export async function confirmMoveItem() {
 }
 
 export async function deleteItemWithUndo(itemId) {
-  if (!requireOnlineAndSignedIn()) return;
+  if (!requireSignedIn()) return;
   const item = state.items.find(i => i.id === itemId);
   if (!item) return;
 
@@ -1119,6 +1204,10 @@ export async function deleteItemWithUndo(itemId) {
   try {
     markLocalMutation(itemId);
     await deleteSubcollectionDoc(deletedItem.warehouseId, 'items', itemId);
+    removeLocalItem(itemId);
+    if (isOfflineNow()) {
+      renderAll();
+    }
     uiState.lastDeletedItem = deletedItem;
   } catch (err) {
     showToast(formatText('syncErrorMsg', { error: err.message }), 'error');
@@ -1142,13 +1231,17 @@ export async function deleteItemWithUndo(itemId) {
   if (undoBtn) {
     undoBtn.onclick = async () => {
       if (!uiState.lastDeletedItem) return;
-      if (!requireOnlineAndSignedIn()) return;
-      const restored = uiState.lastDeletedItem;
+      if (!requireSignedIn()) return;
+      const restored = { ...uiState.lastDeletedItem, updatedAt: Date.now() };
       uiState.lastDeletedItem = null;
       try {
         markLocalMutation(restored.id);
         if (restored.listId) markLocalMutation(restored.listId);
         await saveSubcollectionDoc(restored.warehouseId, 'items', restored);
+        upsertLocalItem(restored);
+        if (isOfflineNow()) {
+          renderAll();
+        }
         toast.remove();
       } catch (err) {
         showToast(formatText('syncErrorMsg', { error: err.message }), 'error');
@@ -1172,7 +1265,7 @@ export function openLightbox(itemId) {
 
 // ==================== SHELVING LOCATIONS MANAGER ====================
 export function openShelvingModal() {
-  if (!requireOnlineAndSignedIn()) return;
+  if (!requireSignedIn()) return;
   const wh = getActiveWarehouse();
   const whId = wh?.id;
   if (!whId) return;
@@ -1266,7 +1359,7 @@ export function cancelShelvingChanges() {
 }
 
 export async function saveShelvingChanges() {
-  if (!requireOnlineAndSignedIn()) return;
+  if (!requireSignedIn()) return;
   const wh = getActiveWarehouse();
   const whId = wh?.id;
   if (!whId) return;
@@ -1316,6 +1409,23 @@ export async function saveShelvingChanges() {
       }
     }
 
+    state.locations = [
+      ...state.locations.filter(l => l.warehouseId !== whId),
+      ...sanitized.map(d => ({ id: d.id, warehouseId: whId, name: d.name }))
+    ];
+    for (const d of sanitized) {
+      if (d.originalName !== undefined && d.originalName !== d.name) {
+        state.items = state.items.map(i =>
+          (i.warehouseId === whId && i.location === d.originalName)
+            ? { ...i, location: d.name, updatedAt: Date.now() }
+            : i
+        );
+      }
+    }
+    if (isOfflineNow()) {
+      renderAll();
+    }
+
     uiState.shelvingDraft = [];
     closeModal('shelvingModal');
     showToast(t('shelvingSavedMsg'), 'success');
@@ -1326,7 +1436,7 @@ export async function saveShelvingChanges() {
 
 // ==================== CUSTOM FIELDS (SCHEMA ADMINS ONLY) ====================
 export function openFieldsModal() {
-  if (!requireOnlineAndSignedIn()) return;
+  if (!requireSignedIn()) return;
   if (!state.isSchemaAdmin) {
     showToast(t('schemaAdminOnlyError'), 'error');
     return;
@@ -1387,7 +1497,7 @@ export function cancelCustomFieldsChanges() {
 }
 
 export async function saveCustomFieldsChanges() {
-  if (!requireOnlineAndSignedIn()) return;
+  if (!requireSignedIn()) return;
   if (!state.isSchemaAdmin) {
     showToast(t('schemaAdminOnlyError'), 'error');
     return;
@@ -1444,13 +1554,15 @@ export async function saveCustomFieldsChanges() {
       }
 
       if (itemChanged) {
-        markLocalMutation(item.id);
-        if (item.listId) markLocalMutation(item.listId);
-        await saveSubcollectionDoc(item.warehouseId, 'items', {
+        const updatedItem = {
           ...item,
           customValues: nextCustomValues,
           updatedAt: Date.now()
-        });
+        };
+        markLocalMutation(item.id);
+        if (item.listId) markLocalMutation(item.listId);
+        await saveSubcollectionDoc(item.warehouseId, 'items', updatedItem);
+        upsertLocalItem(updatedItem);
       }
     }
 
@@ -1539,7 +1651,7 @@ export function exportJsonBackup() {
 }
 
 export async function triggerImportFilePicker() {
-  if (!requireOnlineAndSignedIn()) return;
+  if (!requireSignedIn()) return;
   if (window.showOpenFilePicker) {
     try {
       const [fileHandle] = await window.showOpenFilePicker({
@@ -1578,7 +1690,7 @@ export function importJsonBackup(e) {
 function processImportedJsonFile(file) {
   const reader = new FileReader();
   reader.onload = async (ev) => {
-    if (!requireOnlineAndSignedIn()) return;
+    if (!requireSignedIn()) return;
     try {
       const data = JSON.parse(ev.target.result);
       if (!data.warehouse || !Array.isArray(data.items) || !data.warehouse.name || !data.warehouse.name.trim()) {
@@ -1607,7 +1719,7 @@ function processImportedJsonFile(file) {
       if (isOverride) {
         const oldLists = state.lists.filter(l => l.warehouseId === targetWhId);
         const oldItems = state.items.filter(i => i.warehouseId === targetWhId);
-        const oldLocs = state.locations.filter(l => l.warehouseId === targetWhId);
+        const oldLocs = state.locations.filter(i => i.warehouseId === targetWhId);
 
         for (const l of oldLists) await deleteSubcollectionDoc(targetWhId, 'lists', l.id);
         for (const it of oldItems) await deleteSubcollectionDoc(targetWhId, 'items', it.id);
@@ -1627,34 +1739,45 @@ function processImportedJsonFile(file) {
             ownerUid: user.uid,
             memberUids: [user.uid],
             memberEmails: user.email ? [user.email] : [],
-            cloudSynced: true,
+            cloudSynced: !isOfflineNow(),
             updatedAt: Date.now()
           };
 
       await saveWarehouseDoc(whDoc);
 
+      const nextLists = [];
       for (const l of (data.lists || [])) {
-        await saveSubcollectionDoc(targetWhId, 'lists', {
+        const listDoc = {
           ...l,
           id: isOverride && l.id ? l.id : uid('lst'),
           warehouseId: targetWhId,
           updatedAt: Date.now()
-        });
+        };
+        await saveSubcollectionDoc(targetWhId, 'lists', listDoc);
+        nextLists.push(listDoc);
       }
+
+      const nextItems = [];
       for (const it of (data.items || [])) {
-        await saveSubcollectionDoc(targetWhId, 'items', {
+        const itemDoc = {
           ...it,
           id: isOverride && it.id ? it.id : uid('itm'),
           warehouseId: targetWhId,
           updatedAt: Date.now()
-        });
+        };
+        await saveSubcollectionDoc(targetWhId, 'items', itemDoc);
+        nextItems.push(itemDoc);
       }
+
+      const nextLocs = [];
       for (const loc of (data.locations || [])) {
-        await saveSubcollectionDoc(targetWhId, 'locations', {
+        const locDoc = {
           ...loc,
           id: isOverride && loc.id ? loc.id : uid('loc'),
           warehouseId: targetWhId
-        });
+        };
+        await saveSubcollectionDoc(targetWhId, 'locations', locDoc);
+        nextLocs.push(locDoc);
       }
 
       const importedFields = data.globalFields || data.customFields;
@@ -1675,9 +1798,19 @@ function processImportedJsonFile(file) {
         state.globalFields = mergedFields;
       }
 
+      if (isOfflineNow()) {
+        state.warehouses = isOverride
+          ? state.warehouses.map(w => (w.id === targetWhId ? whDoc : w))
+          : [...state.warehouses, whDoc];
+        state.lists = [...state.lists.filter(l => l.warehouseId !== targetWhId), ...nextLists];
+        state.items = [...state.items.filter(i => i.warehouseId !== targetWhId), ...nextItems];
+        state.locations = [...state.locations.filter(l => l.warehouseId !== targetWhId), ...nextLocs];
+        state.warehousesLoaded = true;
+      }
+
       state.activeWarehouseId = targetWhId;
       localStorage.setItem('sp_active_wh', targetWhId);
-      attachActiveWarehouseSubcollections();
+      syncWarehouseSubcollectionsIfOnline();
       renderAll();
 
       showToast(

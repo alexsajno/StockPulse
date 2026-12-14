@@ -31,11 +31,39 @@ export const uiState = {
   highlightedListIds: new Set(),
   highlightStartedAt: new Map(), // Map<id, timestampMs>
   highlightTimers: new Map(),
-  recentLocalMutations: new Map() // Map<id, expiresAtMs>
+  recentLocalMutations: new Map(), // Map<id, expiresAtMs>
+  pendingOfflineOps: [] // Array<{ key, type, whId, subcol?, docId?, payload?, fields?, memberUid?, memberEmail?, userUid?, userEmail?, updatedAt }>
 };
 
 const HIGHLIGHT_DURATION_MS = 2150;
 const LOCAL_MUTATION_TTL_MS = 5000;
+
+export function getOfflineQueueCount() {
+  return Array.isArray(uiState.pendingOfflineOps) ? uiState.pendingOfflineOps.length : 0;
+}
+
+export function enqueueOfflineOp(op) {
+  if (!Array.isArray(uiState.pendingOfflineOps)) {
+    uiState.pendingOfflineOps = [];
+  }
+  const entry = {
+    ...op,
+    updatedAt: op.updatedAt || Date.now()
+  };
+
+  if (entry.key) {
+    // Coalesce operations targeting the same entity (last write wins)
+    const idx = uiState.pendingOfflineOps.findIndex(existing => existing.key === entry.key);
+    if (idx >= 0) {
+      uiState.pendingOfflineOps.splice(idx, 1);
+    }
+  }
+  uiState.pendingOfflineOps.push(entry);
+}
+
+export function clearOfflineQueue() {
+  uiState.pendingOfflineOps = [];
+}
 
 export function markLocalMutation(id) {
   if (!id) return;
@@ -325,6 +353,7 @@ export function ensureValidActiveView() {
 
 export function resetAppDataState() {
   clearDiffTracking();
+  clearOfflineQueue();
   state.warehouses = [];
   state.lists = [];
   state.items = [];

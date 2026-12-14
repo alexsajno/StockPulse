@@ -5,7 +5,8 @@ import {
   getActiveWarehouse,
   isWarehouseOwner,
   getSortedWarehouseLocations,
-  applyActiveSyncHighlightsToDom
+  applyActiveSyncHighlightsToDom,
+  getOfflineQueueCount
 } from './state.js';
 import { t, formatText, applyTranslations } from './i18n.js';
 
@@ -92,13 +93,14 @@ export function checkEnvironmentWarnings() {
 
 export function updateDbConnectionUI() {
   const online = Boolean(state.isDbOnline && navigator.onLine);
-  const settled = isBootSettled();
+  const queueCount = getOfflineQueueCount();
   const dot = document.getElementById('cloudDot');
   const statusLabel = document.getElementById('cloudStatusLabel');
   const offlineOverlay = document.getElementById('dbOfflineOverlay');
-  const offlineText = document.getElementById('dbOfflineOverlayText');
 
-  const statusText = online ? t('dbOnlineLabel') : t('dbOfflineLabel');
+  const statusText = online
+    ? t('dbOnlineLabel')
+    : formatText('dbOfflineQueueLabel', { count: queueCount });
 
   if (dot) {
     dot.className = `w-2 h-2 rounded-full inline-block shrink-0 ${online ? 'bg-emerald-400' : 'bg-rose-500'}`;
@@ -108,17 +110,10 @@ export function updateDbConnectionUI() {
     statusLabel.className = `truncate font-medium ${online ? 'text-emerald-300' : 'text-rose-300'}`;
   }
 
-  // Only show blocking offline overlay once boot settles, when signed in and connection is lost
+  // Keep main page enabled while signed in offline; never show blocking overlay
   if (offlineOverlay) {
-    const shouldBlockOffline = Boolean(settled && state.currentUser && !online);
-    if (shouldBlockOffline) {
-      if (offlineText) offlineText.textContent = t('dbDisconnectedBlockingMsg');
-      offlineOverlay.classList.remove('hidden');
-      offlineOverlay.classList.add('flex');
-    } else {
-      offlineOverlay.classList.add('hidden');
-      offlineOverlay.classList.remove('flex');
-    }
+    offlineOverlay.classList.add('hidden');
+    offlineOverlay.classList.remove('flex');
   }
 
   syncInteractiveControlsDisabledState();
@@ -137,11 +132,9 @@ function syncWarehouseSelectState() {
   const sel = document.getElementById('warehouseSelect');
   if (!sel) return;
 
-  const isOffline = !(state.isDbOnline && navigator.onLine);
   const signedIn = isUserSignedIn();
-  const shouldDisableWorkspace = !signedIn || (signedIn && isOffline);
   const noWarehouse = !hasActiveWarehouse();
-  const disabled = shouldDisableWorkspace || noWarehouse;
+  const disabled = !signedIn || noWarehouse;
 
   sel.disabled = disabled;
   sel.classList.toggle('opacity-50', noWarehouse);
@@ -152,7 +145,8 @@ function syncInteractiveControlsDisabledState() {
   const isOffline = !(state.isDbOnline && navigator.onLine);
   const signedIn = isUserSignedIn();
   const isSignedOut = !signedIn;
-  const shouldDisableWorkspace = isSignedOut || (signedIn && isOffline);
+  // Lock workspace only when signed out; when signed in, keep main page enabled even offline
+  const shouldDisableWorkspace = isSignedOut;
 
   const lockTargets = [
     document.getElementById('workspaceBody'),
@@ -167,14 +161,13 @@ function syncInteractiveControlsDisabledState() {
     el.classList.toggle('ui-locked', shouldDisableWorkspace);
   });
 
-  // Keep #mobileMenuBtn interactive so mobile users can open the drawer to reach Login
+  // Keep #mobileMenuBtn interactive so mobile users can open the drawer
   const mobileMenuBtn = document.getElementById('mobileMenuBtn');
   if (mobileMenuBtn) {
     mobileMenuBtn.disabled = false;
     mobileMenuBtn.classList.remove('ui-locked', 'opacity-50', 'pointer-events-none');
   }
 
-  // Keep #headerLoginBtn, #footerMoreMenu, and #langMenuSelect usable even when signed out
   const sidebarControls = document.querySelectorAll(
     '#sidebar select:not(#langMenuSelect), #sidebar button:not(#headerLoginBtn):not(#footerMenuBtn):not(#footerMoreMenu button), #sidebar input'
   );
@@ -185,27 +178,45 @@ function syncInteractiveControlsDisabledState() {
       }
       el.disabled = true;
     } else {
-      el.disabled = el.dataset.prevDisabled === '1';
-      delete el.dataset.prevDisabled;
+      if (el.dataset.prevDisabled !== undefined) {
+        el.disabled = el.dataset.prevDisabled === '1';
+        delete el.dataset.prevDisabled;
+      } else {
+        el.disabled = false;
+      }
     }
   });
+
+  // Join Warehouse requires live lookup by ID & key, so disable only when offline
+  const joinBtn = document.querySelector('[onclick*="openJoinWarehouseModal"]');
+  if (joinBtn) {
+    joinBtn.disabled = isSignedOut;
+  }
 
   syncWarehouseSelectState();
 
   const langSelect = document.getElementById('langMenuSelect');
   if (langSelect) {
-    langSelect.disabled = !navigator.onLine;
+    langSelect.disabled = false;
   }
 
   const loginBtn = document.getElementById('headerLoginBtn');
   if (loginBtn) {
-    loginBtn.disabled = !navigator.onLine;
+    loginBtn.disabled = isSignedOut && isOffline;
     loginBtn.classList.remove('ui-locked');
   }
 
-  // Always keep login/account modal controls enabled when browser is online
+  // Inside account modal: disable Sign Out and Delete Account when offline so user stays connected to see local/queued items
   document.querySelectorAll('#cloudModal button, #cloudModal input, #cloudModal summary').forEach((el) => {
-    if (!navigator.onLine) {
+    const onclickAttr = el.getAttribute('onclick') || '';
+    const isAuthNetworkAction =
+      onclickAttr.includes('signOutFirebase') ||
+      onclickAttr.includes('deleteCurrentAccount') ||
+      onclickAttr.includes('signInWithGoogle') ||
+      onclickAttr.includes('emailSignIn') ||
+      onclickAttr.includes('resetPassword');
+
+    if (isOffline && isAuthNetworkAction) {
       el.disabled = true;
     } else if (el.id !== 'authEmail' && el.id !== 'authPass') {
       el.disabled = false;
@@ -427,7 +438,6 @@ export function renderFreshStartState() {
 
   const showFresh = Boolean(
     isUserSignedIn() &&
-    state.isDbOnline &&
     state.warehousesLoaded &&
     state.warehouses.length === 0
   );
@@ -559,8 +569,8 @@ export function renderHeaderInfo() {
     listSubEl.textContent = lst ? lst.name : '';
   }
 
-  updateAuthUI();
   applyTranslations();
+  updateAuthUI();
 }
 
 export function renderLocationFilterDropdown() {
@@ -904,7 +914,6 @@ function attachSidebarDropTargets() {
 }
 
 function attachSwipeAndDragHandlers() {
-  // Desktop drag-and-drop only; touch vertical scrolling stays smooth without opening the sidebar
   document.querySelectorAll('.swipe-card').forEach(card => {
     const itemId = card.getAttribute('data-item-id');
 

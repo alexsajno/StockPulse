@@ -17,6 +17,8 @@ import {
   initializeFirestore,
   memoryLocalCache,
   doc,
+  setDoc,
+  deleteDoc,
   getDocFromServer,
   getDocs,
   updateDoc,
@@ -24,6 +26,7 @@ import {
   query,
   where,
   onSnapshot,
+  writeBatch,
   arrayUnion,
   arrayRemove
 } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js";
@@ -42,7 +45,9 @@ import {
   syncItemDiffHighlights,
   syncListDiffHighlights,
   applyActiveSyncHighlightsToDom,
-  markLocalMutation
+  markLocalMutation,
+  enqueueOfflineOp,
+  clearOfflineQueue
 } from './state.js';
 import { t, formatText, getLocalizedAuthError } from './i18n.js';
 import {
@@ -64,6 +69,8 @@ let healthCheckTimer = null;
 let subcollectionRetryTimer = null;
 let subcollectionRetryWhId = null;
 let subcollectionRetryCount = 0;
+let isFlushingOfflineQueue = false;
+let wasEverDisconnected = false;
 
 const NETWORK_ERROR_CODES = new Set([
   'unavailable',
@@ -179,14 +186,129 @@ function highlightParentListsForItems(prevWhItems, nextWhItems) {
   }
 }
 
+async function replaySingleOfflineOp(op) {
+  switch (op.type) {
+    case 'saveWarehouse': {
+      markLocalMutation(op.whId);
+      await setDoc(doc(firestore, 'warehouses', op.whId), {
+        ...op.payload,
+        cloudSynced: true
+      }, { merge: true });
+      break;
+    }
+    case 'updateWarehouseFields': {
+      markLocalMutation(op.whId);
+      await updateDoc(doc(firestore, 'warehouses', op.whId), op.fields);
+      break;
+    }
+    case 'deleteWarehouse': {
+      const subcols = ['lists', 'items', 'locations'];
+      for (const sub of subcols) {
+        const snap = await getDocs(collection(firestore, 'warehouses', op.whId, sub));
+        if (!snap.empty) {
+          const batch = writeBatch(firestore);
+          snap.docs.forEach(d => batch.delete(d.ref));
+          await batch.commit();
+        }
+      }
+      await deleteDoc(doc(firestore, 'warehouses', op.whId));
+      break;
+    }
+    case 'saveSubdoc': {
+      markLocalMutation(op.docId);
+      if (op.payload?.listId) markLocalMutation(op.payload.listId);
+      await setDoc(doc(firestore, 'warehouses', op.whId, op.subcol, op.docId), op.payload, { merge: true });
+      break;
+    }
+    case 'deleteSubdoc': {
+      markLocalMutation(op.docId);
+      await deleteDoc(doc(firestore, 'warehouses', op.whId, op.subcol, op.docId));
+      break;
+    }
+    case 'saveGlobalFields': {
+      await setDoc(doc(firestore, 'meta', 'globalFields'), op.payload, { merge: true });
+      break;
+    }
+    case 'leaveWarehouse': {
+      const updates = {
+        memberUids: arrayRemove(op.userUid)
+      };
+      if (op.userEmail) {
+        updates.memberEmails = arrayRemove(op.userEmail);
+      }
+      await updateDoc(doc(firestore, 'warehouses', op.whId), updates);
+      break;
+    }
+    case 'removeMember': {
+      markLocalMutation(op.whId);
+      const updates = { updatedAt: op.updatedAt || Date.now() };
+      if (op.memberUid) updates.memberUids = arrayRemove(op.memberUid);
+      if (op.memberEmail) updates.memberEmails = arrayRemove(op.memberEmail);
+      await updateDoc(doc(firestore, 'warehouses', op.whId), updates);
+      break;
+    }
+    default:
+      break;
+  }
+}
+
+export async function flushOfflineQueue() {
+  if (isFlushingOfflineQueue) return;
+  if (!state.currentUser || !firestore || !state.isDbOnline || !navigator.onLine) return;
+  if (!Array.isArray(uiState.pendingOfflineOps) || uiState.pendingOfflineOps.length === 0) return;
+
+  isFlushingOfflineQueue = true;
+  const opsToReplay = [...uiState.pendingOfflineOps];
+  const remainingOps = [];
+  let failedCount = 0;
+
+  try {
+    for (const op of opsToReplay) {
+      try {
+        await replaySingleOfflineOp(op);
+      } catch (err) {
+        if (!navigator.onLine || (err && NETWORK_ERROR_CODES.has(err.code))) {
+          remainingOps.push(op);
+          handleDbConnectionFailure(err);
+          break;
+        }
+        console.error('Failed to replay offline op:', op, err);
+        failedCount += 1;
+      }
+    }
+
+    // Keep any ops that were newly added during replay + any un-flushed network-interrupted ops
+    const newlyQueued = uiState.pendingOfflineOps.filter(
+      existing => !opsToReplay.includes(existing)
+    );
+    uiState.pendingOfflineOps = [...remainingOps, ...newlyQueued];
+    updateDbConnectionUI();
+
+    if (failedCount > 0) {
+      showToast(formatText('offlineSyncPartialFailedMsg', { count: failedCount }), 'error');
+    }
+  } finally {
+    isFlushingOfflineQueue = false;
+  }
+}
+
 export function setDbOnlineStatus(online) {
   const next = Boolean(online && navigator.onLine);
+  const prev = state.isDbOnline;
   state.dbConnectionChecked = true;
-  if (state.isDbOnline !== next) {
-    state.isDbOnline = next;
-    updateAuthUI();
-  } else {
-    updateAuthUI();
+
+  if (!next) {
+    wasEverDisconnected = true;
+  }
+
+  state.isDbOnline = next;
+  updateAuthUI();
+
+  if (!prev && next) {
+    if (wasEverDisconnected) {
+      showToast(t('dbConnectionRestoredMsg'), 'success');
+    }
+    flushOfflineQueue();
   }
 }
 
@@ -227,8 +349,9 @@ function startConnectionHealthMonitor() {
   if (healthCheckTimer) clearInterval(healthCheckTimer);
 
   window.addEventListener('online', async () => {
-    await verifyServerConnection();
-    if (state.currentUser && state.isDbOnline) {
+    const ok = await verifyServerConnection();
+    if (state.currentUser && ok) {
+      await flushOfflineQueue();
       attachUserCloudSync();
     }
   });
@@ -241,8 +364,11 @@ function startConnectionHealthMonitor() {
     if (!navigator.onLine) {
       setDbOnlineStatus(false);
     } else if (state.currentUser && !state.isDbOnline) {
-      verifyServerConnection().then((ok) => {
-        if (ok) attachUserCloudSync();
+      verifyServerConnection().then(async (ok) => {
+        if (ok) {
+          await flushOfflineQueue();
+          attachUserCloudSync();
+        }
       });
     }
   }, 5000);
@@ -259,6 +385,7 @@ export function initFirebase() {
 
     if (!navigator.onLine) {
       state.dbConnectionChecked = true;
+      wasEverDisconnected = true;
     }
 
     startConnectionHealthMonitor();
@@ -271,6 +398,7 @@ export function initFirebase() {
         updateAuthUI();
         const online = await verifyServerConnection();
         if (online) {
+          await flushOfflineQueue();
           attachUserCloudSync();
         }
         if (state.pendingJoinInvite) {
@@ -372,6 +500,10 @@ export async function sendPasswordReset() {
 
 export async function signOutFirebase() {
   if (!auth) return;
+  if (!state.isDbOnline || !navigator.onLine) {
+    showToast(t('offlineActionBlockedError'), 'error');
+    return;
+  }
   detachAllCloudListeners();
   resetAppDataState();
   state.currentUser = null;
@@ -401,6 +533,10 @@ export function detachAllCloudListeners() {
   detachWarehouseListeners();
   state.globalListeners.forEach(unsub => { try { unsub(); } catch (_) {} });
   state.globalListeners = [];
+}
+
+function getPendingOpKeysSet() {
+  return new Set((uiState.pendingOfflineOps || []).map(op => op.key).filter(Boolean));
 }
 
 export function attachUserCloudSync() {
@@ -436,6 +572,7 @@ export function attachUserCloudSync() {
     doc(firestore, 'meta', 'globalFields'),
     (snap) => {
       setDbOnlineStatus(true);
+      if (getPendingOpKeysSet().has('meta:globalFields')) return;
       state.globalFields = snap.exists() ? (snap.data().fields || []) : [];
       renderItems();
       requestAnimationFrame(() => applyActiveSyncHighlightsToDom());
@@ -455,10 +592,33 @@ export function attachUserCloudSync() {
     whQuery,
     (snap) => {
       setDbOnlineStatus(true);
+      const pendingKeys = getPendingOpKeysSet();
       const prevActiveId = state.activeWarehouseId;
-      state.warehouses = snap.docs
-        .map(d => ({ id: d.id, ...d.data() }))
-        .sort((a, b) => (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' }));
+
+      const remoteWarehouses = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      const byId = new Map(remoteWarehouses.map(w => [w.id, w]));
+
+      // Preserve any locally queued warehouse creations/updates/deletes until flushed
+      for (const op of (uiState.pendingOfflineOps || [])) {
+        if (op.type === 'saveWarehouse' && op.payload) {
+          byId.set(op.whId, { ...op.payload });
+        } else if (op.type === 'updateWarehouseFields' && byId.has(op.whId)) {
+          byId.set(op.whId, { ...byId.get(op.whId), ...op.fields });
+        } else if (op.type === 'deleteWarehouse' || op.type === 'leaveWarehouse') {
+          byId.delete(op.whId);
+        } else if (op.type === 'removeMember' && byId.has(op.whId)) {
+          const cur = byId.get(op.whId);
+          byId.set(op.whId, {
+            ...cur,
+            memberUids: Array.isArray(cur.memberUids) ? cur.memberUids.filter(u => u !== op.memberUid) : [],
+            memberEmails: Array.isArray(cur.memberEmails) ? cur.memberEmails.filter(e => e !== op.memberEmail) : []
+          });
+        }
+      }
+
+      state.warehouses = Array.from(byId.values()).sort((a, b) =>
+        (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' })
+      );
       state.warehousesLoaded = true;
 
       const validWhIds = new Set(state.warehouses.map(w => w.id));
@@ -467,7 +627,7 @@ export function attachUserCloudSync() {
       state.items = state.items.filter(i => validWhIds.has(i.warehouseId));
       state.locations = state.locations.filter(loc => validWhIds.has(loc.warehouseId));
 
-      if (state.warehouses.length === 0) {
+      if (state.warehouses.length === 0 && pendingKeys.size === 0) {
         state.activeWarehouseId = null;
         localStorage.removeItem('sp_active_wh');
         detachWarehouseListeners();
@@ -479,7 +639,7 @@ export function attachUserCloudSync() {
       }
 
       const activeWh = getActiveWarehouse();
-      if (prevActiveId !== activeWh.id || state.warehouseListeners.length === 0) {
+      if (activeWh && (prevActiveId !== activeWh.id || state.warehouseListeners.length === 0)) {
         attachActiveWarehouseSubcollections();
       } else {
         renderWithHighlights();
@@ -492,6 +652,19 @@ export function attachUserCloudSync() {
   );
 
   state.globalListeners.push(unsubAdmins, unsubGlobalFields, unsubWarehouses);
+}
+
+function mergePendingSubdocs(whId, subcol, remoteDocs) {
+  const map = new Map(remoteDocs.map(d => [d.id, d]));
+  for (const op of (uiState.pendingOfflineOps || [])) {
+    if (op.whId !== whId || op.subcol !== subcol) continue;
+    if (op.type === 'saveSubdoc' && op.payload) {
+      map.set(op.docId, { ...op.payload, warehouseId: whId });
+    } else if (op.type === 'deleteSubdoc') {
+      map.delete(op.docId);
+    }
+  }
+  return Array.from(map.values());
 }
 
 export function attachActiveWarehouseSubcollections(isRetry = false) {
@@ -520,7 +693,8 @@ export function attachActiveWarehouseSubcollections(isRetry = false) {
       subcollectionRetryWhId = null;
       subcollectionRetryCount = 0;
       setDbOnlineStatus(true);
-      const nextWhLists = snap.docs.map(d => ({ id: d.id, ...d.data(), warehouseId: whId }));
+      const remoteLists = snap.docs.map(d => ({ id: d.id, ...d.data(), warehouseId: whId }));
+      const nextWhLists = mergePendingSubdocs(whId, 'lists', remoteLists);
       state.lists = [
         ...state.lists.filter(l => l.warehouseId !== whId),
         ...nextWhLists
@@ -546,7 +720,8 @@ export function attachActiveWarehouseSubcollections(isRetry = false) {
       subcollectionRetryCount = 0;
       setDbOnlineStatus(true);
       const prevWhItems = state.items.filter(i => i.warehouseId === whId);
-      const nextWhItems = snap.docs.map(d => ({ id: d.id, ...d.data(), warehouseId: whId }));
+      const remoteItems = snap.docs.map(d => ({ id: d.id, ...d.data(), warehouseId: whId }));
+      const nextWhItems = mergePendingSubdocs(whId, 'items', remoteItems);
       state.items = [
         ...state.items.filter(i => i.warehouseId !== whId),
         ...nextWhItems
@@ -571,9 +746,11 @@ export function attachActiveWarehouseSubcollections(isRetry = false) {
       subcollectionRetryWhId = null;
       subcollectionRetryCount = 0;
       setDbOnlineStatus(true);
+      const remoteLocs = snap.docs.map(d => ({ id: d.id, ...d.data(), warehouseId: whId }));
+      const nextWhLocs = mergePendingSubdocs(whId, 'locations', remoteLocs);
       state.locations = [
         ...state.locations.filter(l => l.warehouseId !== whId),
-        ...snap.docs.map(d => ({ id: d.id, ...d.data(), warehouseId: whId }))
+        ...nextWhLocs
       ];
       renderWithHighlights();
     },
@@ -660,10 +837,26 @@ export async function submitJoinWarehouse(onJoinedSwitchWarehouse) {
 
 export async function leaveSharedWarehouse(whId) {
   const user = state.currentUser;
-  if (!user || !firestore || !state.isDbOnline) {
-    showToast(t('offlineActionBlockedError'), 'error');
-    return false;
+  if (!user) return false;
+
+  if (!firestore || !state.isDbOnline || !navigator.onLine) {
+    enqueueOfflineOp({
+      key: `wh:${whId}`,
+      type: 'leaveWarehouse',
+      whId,
+      userUid: user.uid,
+      userEmail: user.email || '',
+      updatedAt: Date.now()
+    });
+    state.warehouses = state.warehouses.filter(w => w.id !== whId);
+    state.lists = state.lists.filter(l => l.warehouseId !== whId);
+    state.items = state.items.filter(i => i.warehouseId !== whId);
+    state.locations = state.locations.filter(loc => loc.warehouseId !== whId);
+    ensureValidActiveView();
+    renderAll();
+    return true;
   }
+
   try {
     const whRef = doc(firestore, 'warehouses', whId);
     await updateDoc(whRef, {
@@ -682,15 +875,34 @@ export async function leaveSharedWarehouse(whId) {
 export async function removeWarehouseMemberFromCloud(whId, memberUid, memberEmail = '') {
   const user = state.currentUser;
   const wh = state.warehouses.find(w => w.id === whId);
-  if (!user || !firestore || !state.isDbOnline) {
-    showToast(t('offlineActionBlockedError'), 'error');
-    return false;
-  }
+  if (!user) return false;
   if (!wh || wh.ownerUid !== user.uid) {
     return false;
   }
   if (!memberUid && !memberEmail) return false;
   if (memberUid && memberUid === wh.ownerUid) return false;
+
+  if (!firestore || !state.isDbOnline || !navigator.onLine) {
+    const updatedAt = Date.now();
+    enqueueOfflineOp({
+      key: `wh-member:${whId}:${memberUid || memberEmail}`,
+      type: 'removeMember',
+      whId,
+      memberUid: memberUid || '',
+      memberEmail: memberEmail || '',
+      updatedAt
+    });
+    if (memberUid && Array.isArray(wh.memberUids)) {
+      wh.memberUids = wh.memberUids.filter(u => u !== memberUid);
+    }
+    if (memberEmail && Array.isArray(wh.memberEmails)) {
+      wh.memberEmails = wh.memberEmails.filter(e => e !== memberEmail);
+    }
+    wh.updatedAt = updatedAt;
+    updateWarehouseBadgeUI();
+    updateDbConnectionUI();
+    return true;
+  }
 
   try {
     const whRef = doc(firestore, 'warehouses', whId);
@@ -748,7 +960,6 @@ export async function deleteUserAccountFromCloud(password = '') {
 
   const { hasPassword, hasGoogle } = getCurrentUserAuthProviders();
 
-  // Re-authenticate FIRST before deleting any warehouses or Firestore data
   try {
     if (hasPassword) {
       if (!password) {
@@ -771,7 +982,6 @@ export async function deleteUserAccountFromCloud(password = '') {
     };
   }
 
-  // Only after confirmation + re-authentication succeeds, wipe owned warehouses and delete account
   try {
     detachWarehouseListeners();
 
@@ -811,6 +1021,7 @@ export async function deleteUserAccountFromCloud(password = '') {
       }
     }
 
+    clearOfflineQueue();
     detachAllCloudListeners();
     await deleteUser(user);
     resetAppDataState();
