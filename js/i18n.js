@@ -267,7 +267,8 @@ export const I18N = {
     sortCountDesc: "Count: High–Low",
     sortAlphaAsc: "Name: A–Z",
     sortAlphaDesc: "Name: Z–A",
-    importConfirmWarning: "Warning: Importing will completely override the {warehouse} warehouse — all existing lists, items, and shelving in this warehouse will be deleted and replaced with the imported data. Continue?"
+    importConfirmWarning: "Warning: Importing will completely override the {warehouse} warehouse — all existing lists, items, and shelving in this warehouse will be deleted and replaced with the imported data. Continue?",
+    loadingApp: "Loading StockPulse..."
   },
   he: {
     activeWarehouse: "מחסן פעיל",
@@ -537,7 +538,8 @@ export const I18N = {
     sortCountDesc: "כמות: גבוה–נמוך",
     sortAlphaAsc: "שם: א–ת",
     sortAlphaDesc: "שם: ת–א",
-    importConfirmWarning: "אזהרה: הייבוא ידרוס לחלוטין את המחסן {warehouse} — כל הרשימות, הפריטים והמדפים הקיימים במחסן זה יימחקו ויוחלפו בנתונים המיובאים. להמשיך?"
+    importConfirmWarning: "אזהרה: הייבוא ידרוס לחלוטין את המחסן {warehouse} — כל הרשימות, הפריטים והמדפים הקיימים במחסן זה יימחקו ויוחלפו בנתונים המיובאים. להמשיך?",
+    loadingApp: "טוען את StockPulse..."
   },
   es: {
     activeWarehouse: "Almacén activo",
@@ -807,7 +809,8 @@ export const I18N = {
     sortCountDesc: "Cantidad: Mayor–Menor",
     sortAlphaAsc: "Nombre: A–Z",
     sortAlphaDesc: "Nombre: Z–A",
-    importConfirmWarning: "Advertencia: La importación sobrescribirá por completo el almacén {warehouse} — todas las listas, artículos y estantes existentes en este almacén se eliminarán y reemplazarán por los datos importados. ¿Continuar?"
+    importConfirmWarning: "Advertencia: La importación sobrescribirá por completo el almacén {warehouse} — todas las listas, artículos y estantes existentes en este almacén se eliminarán y reemplazarán por los datos importados. ¿Continuar?",
+    loadingApp: "Cargando StockPulse..."
   },
   fr: {
     activeWarehouse: "Entrepôt actif",
@@ -1077,7 +1080,8 @@ export const I18N = {
     sortCountDesc: "Quantité : Décroissant",
     sortAlphaAsc: "Nom : A–Z",
     sortAlphaDesc: "Nom : Z–A",
-    importConfirmWarning: "Attention : L'importation remplacera complètement l'entrepôt {warehouse} — toutes les listes, articles et étagères existants dans cet entrepôt seront supprimés et remplacés par les données importées. Continuer ?"
+    importConfirmWarning: "Attention : L'importation remplacera complètement l'entrepôt {warehouse} — toutes les listes, articles et étagères existants dans cet entrepôt seront supprimés et remplacés par les données importées. Continuer ?",
+    loadingApp: "Chargement de StockPulse..."
   },
   ru: {
     activeWarehouse: "Активный склад",
@@ -1333,7 +1337,7 @@ export const I18N = {
     signInBtn: "Войти",
     registerBtn: "Создать аккаунт",
     signOutBtn: "Выйти",
-    embeddedConfigDesc: "Все действия синхронизируются напрямую с Firestore в реальном времени.",
+    embeddedConfigDesc: "Все действия синхронируются напрямую с Firestore в реальном времени.",
     lowStockBadge: "МАЛО",
     minLabel: "Мин",
     undoBtn: "Отменить",
@@ -1347,7 +1351,8 @@ export const I18N = {
     sortCountDesc: "Кол-во: По убыванию",
     sortAlphaAsc: "Имя: А–Я",
     sortAlphaDesc: "Имя: Я–А",
-    importConfirmWarning: "Внимание: Импорт полностью перезапишет склад {warehouse} — все существующие списки, товары и полки на этом складе будут удалены и заменены импортированными данными. Продолжить?"
+    importConfirmWarning: "Внимание: Импорт полностью перезапишет склад {warehouse} — все существующие списки, товары и полки на этом складе будут удалены и заменены импортированными данными. Продолжить?",
+    loadingApp: "Загрузка StockPulse..."
   }
 };
 
