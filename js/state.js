@@ -9,6 +9,7 @@ export const state = {
   activeView: 'all', // 'all' | 'alerts' | listId
   currentUser: null,
   authInitialized: false,
+  dbConnectionChecked: false,
   isDbOnline: false,
   isSchemaAdmin: false,
   warehousesLoaded: false,

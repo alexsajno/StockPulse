@@ -181,17 +181,21 @@ function highlightParentListsForItems(prevWhItems, nextWhItems) {
 
 export function setDbOnlineStatus(online) {
   const next = Boolean(online && navigator.onLine);
+  state.dbConnectionChecked = true;
   if (state.isDbOnline !== next) {
     state.isDbOnline = next;
-    updateDbConnectionUI();
+    updateAuthUI();
   } else {
-    updateDbConnectionUI();
+    updateAuthUI();
   }
 }
 
 export function handleDbConnectionFailure(err) {
   if (!navigator.onLine || (err && NETWORK_ERROR_CODES.has(err.code))) {
     setDbOnlineStatus(false);
+  } else {
+    state.dbConnectionChecked = true;
+    updateAuthUI();
   }
 }
 
@@ -253,6 +257,10 @@ export function initFirebase() {
       localCache: memoryLocalCache()
     });
 
+    if (!navigator.onLine) {
+      state.dbConnectionChecked = true;
+    }
+
     startConnectionHealthMonitor();
 
     onAuthStateChanged(auth, async (user) => {
@@ -275,12 +283,15 @@ export function initFirebase() {
         detachAllCloudListeners();
         resetAppDataState();
         state.isDbOnline = false;
+        state.dbConnectionChecked = true;
         renderAll();
       }
     });
   } catch (err) {
     console.error('Firebase init error:', err);
+    state.authInitialized = true;
     setDbOnlineStatus(false);
+    renderAll();
     showToast(formatText('firebaseInitWarningMsg', { error: err.message }), 'error');
   }
 }
@@ -365,6 +376,7 @@ export async function signOutFirebase() {
   resetAppDataState();
   state.currentUser = null;
   state.isDbOnline = false;
+  state.dbConnectionChecked = true;
   clearAuthInputs({ includeEmail: true });
   closeModal('cloudModal');
   renderAll();
@@ -804,6 +816,7 @@ export async function deleteUserAccountFromCloud(password = '') {
     resetAppDataState();
     state.currentUser = null;
     state.isDbOnline = false;
+    state.dbConnectionChecked = true;
     updateAuthUI();
     renderAll();
     return { ok: true };

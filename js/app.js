@@ -107,6 +107,7 @@ const globalHandlers = {
   adjustItemQty,
   openItemModal,
   handlePhotoUpload,
+  handleCameraPhotoUpload: handlePhotoUpload,
   clearItemPhoto,
   saveItemForm,
   duplicateItem,

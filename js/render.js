@@ -10,6 +10,7 @@ import {
 import { t, formatText, applyTranslations } from './i18n.js';
 
 let onMoveItemToSameListCallback = null;
+let toastDismissTimer = null;
 
 const FIELD_TYPE_I18N_KEYS = {
   text: 'fieldTypeText',
@@ -63,6 +64,11 @@ function formatItemUnit(unit) {
   return key ? t(key) : String(unit);
 }
 
+function isBootSettled() {
+  if (!navigator.onLine) return true;
+  return Boolean(state.authInitialized && state.dbConnectionChecked);
+}
+
 export function setMoveItemToSameListCallback(fn) {
   onMoveItemToSameListCallback = fn;
 }
@@ -86,6 +92,7 @@ export function checkEnvironmentWarnings() {
 
 export function updateDbConnectionUI() {
   const online = Boolean(state.isDbOnline && navigator.onLine);
+  const settled = isBootSettled();
   const dot = document.getElementById('cloudDot');
   const statusLabel = document.getElementById('cloudStatusLabel');
   const offlineOverlay = document.getElementById('dbOfflineOverlay');
@@ -101,9 +108,9 @@ export function updateDbConnectionUI() {
     statusLabel.className = `truncate font-medium ${online ? 'text-emerald-300' : 'text-rose-300'}`;
   }
 
-  // Only show blocking offline overlay when signed in and connection is lost
+  // Only show blocking offline overlay once boot settles, when signed in and connection is lost
   if (offlineOverlay) {
-    const shouldBlockOffline = Boolean(state.currentUser && !online);
+    const shouldBlockOffline = Boolean(settled && state.currentUser && !online);
     if (shouldBlockOffline) {
       if (offlineText) offlineText.textContent = t('dbDisconnectedBlockingMsg');
       offlineOverlay.classList.remove('hidden');
@@ -146,11 +153,6 @@ function syncInteractiveControlsDisabledState() {
   const signedIn = isUserSignedIn();
   const isSignedOut = !signedIn;
   const shouldDisableWorkspace = isSignedOut || (signedIn && isOffline);
-
-  const sidebar = document.getElementById('sidebar');
-  if (sidebar) {
-    sidebar.classList.toggle('hidden', isSignedOut);
-  }
 
   const lockTargets = [
     document.getElementById('workspaceBody'),
@@ -220,7 +222,11 @@ function syncInteractiveControlsDisabledState() {
 
 export function updateAuthUI() {
   const user = state.currentUser;
-  const isSignedOut = !user;
+  const settled = isBootSettled();
+  const isSignedOut = settled && !user;
+  const showSignedInShell = settled && Boolean(user);
+
+  const bootLoader = document.getElementById('appBootLoader');
   const headerLoginBtn = document.getElementById('headerLoginBtn');
   const headerLoginLabel = document.getElementById('headerLoginLabel');
   const headerAvatar = document.getElementById('headerUserAvatar');
@@ -231,21 +237,26 @@ export function updateAuthUI() {
   const appHeader = document.getElementById('appHeader');
   const sidebar = document.getElementById('sidebar');
 
+  if (bootLoader) {
+    bootLoader.classList.toggle('hidden', settled);
+    bootLoader.classList.toggle('flex', !settled);
+  }
+
   if (sidebar) {
-    sidebar.classList.toggle('hidden', isSignedOut);
+    sidebar.classList.toggle('hidden', !showSignedInShell);
   }
 
   if (appHeader) {
-    appHeader.classList.toggle('hidden', isSignedOut);
+    appHeader.classList.toggle('hidden', !showSignedInShell);
   }
 
   if (signedOutHeroBanner) {
-    signedOutHeroBanner.classList.toggle('hidden', Boolean(user));
-    signedOutHeroBanner.classList.toggle('flex', !user);
+    signedOutHeroBanner.classList.toggle('hidden', !isSignedOut);
+    signedOutHeroBanner.classList.toggle('flex', isSignedOut);
   }
 
   if (workspaceBody) {
-    workspaceBody.classList.toggle('hidden', !user);
+    workspaceBody.classList.toggle('hidden', !showSignedInShell);
   }
 
   if (user) {
@@ -969,6 +980,15 @@ export function toggleSidebar(open) {
 
 export function showToast(message, type = 'info') {
   const container = document.getElementById('toastContainer');
+  if (!container) return;
+
+  if (toastDismissTimer) {
+    clearTimeout(toastDismissTimer);
+    toastDismissTimer = null;
+  }
+
+  container.innerHTML = '';
+
   const colors = {
     success: 'bg-emerald-700 text-white',
     error: 'bg-rose-700 text-white',
@@ -978,5 +998,9 @@ export function showToast(message, type = 'info') {
   div.className = `pointer-events-auto px-4 py-3 rounded-xl shadow-lg text-xs sm:text-sm font-medium ${colors[type] || colors.info}`;
   div.textContent = message;
   container.appendChild(div);
-  setTimeout(() => div.remove(), 4200);
+
+  toastDismissTimer = setTimeout(() => {
+    div.remove();
+    toastDismissTimer = null;
+  }, 4200);
 }
