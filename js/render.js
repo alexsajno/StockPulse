@@ -8,6 +8,7 @@ import {
   applyActiveSyncHighlightsToDom,
   getOfflineQueueCount
 } from './state.js';
+import { APP_VERSION } from './config.js';
 import { t, formatText, applyTranslations } from './i18n.js';
 
 let onMoveItemToSameListCallback = null;
@@ -368,8 +369,22 @@ export function updateAuthUI() {
     if (signedInPanel) signedInPanel.classList.add('hidden');
   }
 
+  renderAppVersion();
   updateDbConnectionUI();
   updateWarehouseBadgeUI();
+}
+
+export function renderAppVersion() {
+  const versionEl = document.getElementById('appVersionFooter');
+  if (!versionEl) return;
+  const normalized = String(APP_VERSION || '').trim();
+  if (!normalized) {
+    versionEl.textContent = '';
+    return;
+  }
+  versionEl.textContent = normalized.startsWith('v') || normalized.startsWith('V')
+    ? normalized
+    : `v${normalized}`;
 }
 
 export function updateWarehouseBadgeUI() {
@@ -510,6 +525,7 @@ export function renderFreshStartState() {
 }
 
 export function renderAll() {
+  renderAppVersion();
   renderWarehouseSelector();
   renderSidebarLists();
   renderLocationFilterDropdown();
@@ -641,6 +657,7 @@ export function renderHeaderInfo() {
   }
 
   applyTranslations();
+  renderAppVersion();
   syncWarehouseHeaderButtonsVisibility();
   updateAuthUI();
 }
