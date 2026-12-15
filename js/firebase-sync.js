@@ -49,7 +49,9 @@ import {
   applyActiveSyncHighlightsToDom,
   markLocalMutation,
   enqueueOfflineOp,
-  clearOfflineQueue
+  clearOfflineQueue,
+  persistOfflineQueue,
+  persistCachedAppData
 } from './state.js';
 import { t, formatText, getLocalizedAuthError } from './i18n.js';
 import {
@@ -365,8 +367,8 @@ export function setDbOnlineStatus(online) {
   state.isDbOnline = next;
   updateAuthUI();
 
-  if (!prev && next) {
-    if (wasEverDisconnected) {
+  if (next) {
+    if (!prev && wasEverDisconnected) {
       showToast(t('dbConnectionRestoredMsg'), 'success');
     }
     flushOfflineQueue();
@@ -689,6 +691,7 @@ async function hydrateActiveWarehouseData(userUid, userEmailLower, activeWh) {
             ...mergePendingSubdocs(whId, 'locations', remoteLocs)
           ];
         }
+        persistCachedAppData();
         uiState.hydratedWarehouseIds.add(whId);
       }
     } catch (err) {
@@ -763,6 +766,7 @@ export function attachUserCloudSync() {
       setDbOnlineStatus(true);
       if (getPendingOpKeysSet().has('meta:globalFields')) return;
       state.globalFields = snap.exists() ? (snap.data().fields || []) : [];
+      persistCachedAppData();
       if (state.initialDataLoaded) {
         renderItems();
         requestAnimationFrame(() => applyActiveSyncHighlightsToDom());
@@ -826,6 +830,7 @@ export function attachUserCloudSync() {
       state.lists = state.lists.filter(l => validWhIds.has(l.warehouseId));
       state.items = state.items.filter(i => validWhIds.has(i.warehouseId));
       state.locations = state.locations.filter(loc => validWhIds.has(loc.warehouseId));
+      persistCachedAppData();
 
       if (state.warehouses.length === 0 && pendingKeys.size === 0) {
         clearTimeout(bootFallbackTimer);
@@ -834,6 +839,7 @@ export function attachUserCloudSync() {
         state.lists = [];
         state.items = [];
         state.locations = [];
+        persistCachedAppData();
         markInitialDataLoaded();
         return;
       }
@@ -901,6 +907,7 @@ export function attachWarehouseSubcollections(whId, isRetry = false) {
         ...state.lists.filter(l => l.warehouseId !== whId),
         ...nextWhLists
       ];
+      persistCachedAppData();
       syncListDiffHighlights(nextWhLists, whId, () => {
         if (state.activeWarehouseId === whId && state.initialDataLoaded) {
           renderSidebarLists();
@@ -934,6 +941,7 @@ export function attachWarehouseSubcollections(whId, isRetry = false) {
         ...state.items.filter(i => i.warehouseId !== whId),
         ...nextWhItems
       ];
+      persistCachedAppData();
       syncItemDiffHighlights(nextWhItems, whId, () => {
         if (state.activeWarehouseId === whId && state.initialDataLoaded) {
           renderItems();
@@ -966,6 +974,7 @@ export function attachWarehouseSubcollections(whId, isRetry = false) {
         ...state.locations.filter(l => l.warehouseId !== whId),
         ...nextWhLocs
       ];
+      persistCachedAppData();
       if (state.initialDataLoaded && state.activeWarehouseId === whId) {
         renderWithHighlights();
       }
@@ -1045,6 +1054,7 @@ export async function joinWarehouseByIdAndKey(whId, key, onJoinedSwitchWarehouse
 
     state.activeWarehouseId = whId;
     localStorage.setItem('sp_active_wh', whId);
+    persistCachedAppData();
     updateDbConnectionUI();
 
     if (typeof onJoinedSwitchWarehouse === 'function') {
@@ -1133,6 +1143,7 @@ export async function leaveSharedWarehouse(whId) {
     state.lists = state.lists.filter(l => l.warehouseId !== whId);
     state.items = state.items.filter(i => i.warehouseId !== whId);
     state.locations = state.locations.filter(loc => loc.warehouseId !== whId);
+    persistCachedAppData();
     ensureValidActiveView();
     renderAll();
     return true;
@@ -1180,6 +1191,7 @@ export async function removeWarehouseMemberFromCloud(whId, memberUid, memberEmai
       wh.memberEmails = wh.memberEmails.filter(e => e !== memberEmail);
     }
     wh.updatedAt = updatedAt;
+    persistCachedAppData();
     updateWarehouseBadgeUI();
     updateDbConnectionUI();
     return true;
@@ -1204,6 +1216,7 @@ export async function removeWarehouseMemberFromCloud(whId, memberUid, memberEmai
     if (memberEmail && Array.isArray(wh.memberEmails)) {
       wh.memberEmails = wh.memberEmails.filter(e => e !== memberEmail);
     }
+    persistCachedAppData();
     updateWarehouseBadgeUI();
 
     return true;
