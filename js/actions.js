@@ -48,6 +48,11 @@ let warehouseNameModalMode = 'create'; // 'create' | 'rename' | 'delete'
 let pendingDeleteWarehouseId = null;
 let customFieldsDraft = [];
 let isDeletingAccount = false;
+const qtyAdjustQueueByItem = new Map();
+
+export function isItemQtyAdjustInFlight(itemId) {
+  return Boolean(itemId && qtyAdjustQueueByItem.has(itemId));
+}
 
 function isOfflineNow() {
   return !state.isDbOnline || !navigator.onLine;
@@ -469,6 +474,7 @@ export async function submitWarehouseNameForm(event) {
     }
 
     const whId = uid('wh');
+    const nowTs = Date.now();
     const newWh = {
       id: whId,
       name: trimmedName,
@@ -477,14 +483,14 @@ export async function submitWarehouseNameForm(event) {
       memberUids: [user.uid],
       memberEmails: user.email ? [user.email] : [],
       cloudSynced: !isOfflineNow(),
-      updatedAt: Date.now()
+      updatedAt: nowTs
     };
-    const firstList = { id: uid('lst'), warehouseId: whId, name: t('defaultListName'), updatedAt: Date.now() };
+    const firstList = { id: uid('lst'), warehouseId: whId, name: t('defaultListName'), updatedAt: nowTs };
     const firstShelf = { id: uid('loc'), warehouseId: whId, name: t('defaultShelfName') };
 
     try {
-      markLocalMutation(whId);
-      markLocalMutation(firstList.id);
+      markLocalMutation(whId, nowTs);
+      markLocalMutation(firstList.id, nowTs);
       await saveWarehouseDoc(newWh);
       await saveSubcollectionDoc(whId, 'lists', firstList);
       await saveSubcollectionDoc(whId, 'locations', firstShelf);
@@ -539,7 +545,7 @@ export async function submitWarehouseNameForm(event) {
 
   try {
     const updatedAt = Date.now();
-    markLocalMutation(wh.id);
+    markLocalMutation(wh.id, updatedAt);
     await updateWarehouseFields(wh.id, { name: trimmedName, updatedAt });
     wh.name = trimmedName;
     wh.updatedAt = updatedAt;
@@ -588,7 +594,7 @@ export async function regenerateWarehouseKey() {
   try {
     const nextKey = generateAccessKey();
     const updatedAt = Date.now();
-    markLocalMutation(wh.id);
+    markLocalMutation(wh.id, updatedAt);
     await updateWarehouseFields(wh.id, { accessKey: nextKey, updatedAt });
     wh.accessKey = nextKey;
     wh.updatedAt = updatedAt;
@@ -732,19 +738,21 @@ export async function saveListForm() {
     if (editId) {
       const lst = state.lists.find(l => l.id === editId);
       if (lst) {
-        const updated = { ...lst, warehouseId: whId, name, updatedAt: Date.now() };
-        markLocalMutation(lst.id);
+        const nowTs = Date.now();
+        const updated = { ...lst, warehouseId: whId, name, updatedAt: nowTs };
+        markLocalMutation(lst.id, nowTs);
         await saveSubcollectionDoc(whId, 'lists', updated);
         upsertLocalList(updated);
       }
     } else {
+      const nowTs = Date.now();
       const newList = {
         id: uid('lst'),
         warehouseId: whId,
         name,
-        updatedAt: Date.now()
+        updatedAt: nowTs
       };
-      markLocalMutation(newList.id);
+      markLocalMutation(newList.id, nowTs);
       await saveSubcollectionDoc(whId, 'lists', newList);
       upsertLocalList(newList);
       state.activeView = newList.id;
@@ -768,10 +776,11 @@ export async function deleteList(listId) {
   if (!confirm(t('deleteListConfirm'))) return;
 
   try {
-    markLocalMutation(listId);
+    const nowTs = Date.now();
+    markLocalMutation(listId, nowTs);
     const toRemove = state.items.filter(i => i.warehouseId === whId && i.listId === listId);
     for (const it of toRemove) {
-      markLocalMutation(it.id);
+      markLocalMutation(it.id, nowTs);
       await deleteSubcollectionDoc(whId, 'items', it.id);
     }
     await deleteSubcollectionDoc(whId, 'lists', listId);
@@ -792,9 +801,10 @@ export async function moveItemToSameWarehouseList(itemId, targetListId) {
   if (!item || !targetList || item.listId === targetListId) return;
 
   try {
-    const updated = { ...item, listId: targetListId, updatedAt: Date.now() };
-    markLocalMutation(item.id);
-    markLocalMutation(targetListId);
+    const nowTs = Date.now();
+    const updated = { ...item, listId: targetListId, updatedAt: nowTs };
+    markLocalMutation(item.id, nowTs);
+    markLocalMutation(targetListId, nowTs);
     await saveSubcollectionDoc(item.warehouseId, 'items', updated);
     upsertLocalItem(updated);
     if (isOfflineNow()) {
@@ -808,22 +818,43 @@ export async function moveItemToSameWarehouseList(itemId, targetListId) {
 
 export async function adjustItemQty(itemId, delta) {
   if (!requireSignedIn()) return;
-  const item = state.items.find(i => i.id === itemId);
-  if (!item) return;
+  const initialItem = state.items.find(i => i.id === itemId);
+  if (!initialItem) return;
 
-  const next = Math.max(0, Math.round((Number(item.quantity) + delta) * 1000) / 1000);
-  try {
-    const updated = { ...item, quantity: next, updatedAt: Date.now() };
-    markLocalMutation(item.id);
-    if (item.listId) markLocalMutation(item.listId);
-    await saveSubcollectionDoc(item.warehouseId, 'items', updated);
+  const prevTask = qtyAdjustQueueByItem.get(itemId) || Promise.resolve();
+  const nextTask = prevTask.catch(() => {}).then(async () => {
+    const currentItem = state.items.find(i => i.id === itemId) || initialItem;
+    const nextQty = Math.max(0, Math.round((Number(currentItem.quantity) + delta) * 1000) / 1000);
+    const nowTs = Date.now();
+    const updated = {
+      ...currentItem,
+      quantity: nextQty,
+      updatedAt: nowTs
+    };
+
+    markLocalMutation(updated.id, nowTs);
+    if (updated.listId) markLocalMutation(updated.listId, nowTs);
     upsertLocalItem(updated);
-    if (isOfflineNow()) {
-      renderAll();
+    renderItems();
+
+    try {
+      const saved = await saveSubcollectionDoc(updated.warehouseId, 'items', updated);
+      const committedTs = Number(saved?.updatedAt) || nowTs;
+      markLocalMutation(updated.id, committedTs);
+      if (updated.listId) markLocalMutation(updated.listId, committedTs);
+    } catch (err) {
+      showToast(formatText('syncErrorMsg', { error: err.message }), 'error');
     }
-  } catch (err) {
-    showToast(formatText('syncErrorMsg', { error: err.message }), 'error');
-  }
+  });
+
+  const trackedTask = nextTask.finally(() => {
+    if (qtyAdjustQueueByItem.get(itemId) === trackedTask) {
+      qtyAdjustQueueByItem.delete(itemId);
+    }
+  });
+
+  qtyAdjustQueueByItem.set(itemId, trackedTask);
+  return nextTask;
 }
 
 function resolveCustomFieldInputSpec(fieldType) {
@@ -1047,6 +1078,7 @@ export async function saveItemForm(e) {
     return;
   }
 
+  const nowTs = Date.now();
   const itemObj = {
     id: existingId || uid('itm'),
     warehouseId: whId,
@@ -1059,14 +1091,14 @@ export async function saveItemForm(e) {
     location: locName,
     photo: photoVal,
     customValues,
-    updatedAt: Date.now()
+    updatedAt: nowTs
   };
 
   try {
-    markLocalMutation(itemObj.id);
-    if (listId) markLocalMutation(listId);
+    markLocalMutation(itemObj.id, nowTs);
+    if (listId) markLocalMutation(listId, nowTs);
     if (existingItem?.listId && existingItem.listId !== listId) {
-      markLocalMutation(existingItem.listId);
+      markLocalMutation(existingItem.listId, nowTs);
     }
     await saveSubcollectionDoc(whId, 'items', itemObj);
     upsertLocalItem(itemObj);
@@ -1085,16 +1117,17 @@ export async function duplicateItem(itemId) {
   const orig = state.items.find(i => i.id === itemId);
   if (!orig) return;
 
+  const nowTs = Date.now();
   const copy = {
     ...JSON.parse(JSON.stringify(orig)),
     id: uid('itm'),
     name: formatText('copiedItemName', { name: orig.name }),
-    updatedAt: Date.now()
+    updatedAt: nowTs
   };
 
   try {
-    markLocalMutation(copy.id);
-    if (copy.listId) markLocalMutation(copy.listId);
+    markLocalMutation(copy.id, nowTs);
+    if (copy.listId) markLocalMutation(copy.listId, nowTs);
     await saveSubcollectionDoc(copy.warehouseId, 'items', copy);
     upsertLocalItem(copy);
     if (isOfflineNow()) {
@@ -1163,12 +1196,18 @@ export async function confirmMoveItem() {
   const targetShelf = shelfSel.disabled ? '' : (shelfSel.value || '');
 
   try {
+    const nowTs = Date.now();
+    let createdList = null;
     if (!targetListId) {
-      const newList = { id: uid('lst'), warehouseId: targetWhId, name: t('defaultListName'), updatedAt: Date.now() };
-      markLocalMutation(newList.id);
-      await saveSubcollectionDoc(targetWhId, 'lists', newList);
-      upsertLocalList(newList);
-      targetListId = newList.id;
+      createdList = {
+        id: uid('lst'),
+        warehouseId: targetWhId,
+        name: t('defaultListName'),
+        updatedAt: nowTs
+      };
+      markLocalMutation(createdList.id, nowTs);
+      await saveSubcollectionDoc(targetWhId, 'lists', createdList);
+      targetListId = createdList.id;
     }
 
     const movedItem = {
@@ -1176,16 +1215,35 @@ export async function confirmMoveItem() {
       warehouseId: targetWhId,
       listId: targetListId,
       location: targetShelf,
-      updatedAt: Date.now()
+      updatedAt: nowTs
     };
 
-    markLocalMutation(movedItem.id);
-    if (targetListId) markLocalMutation(targetListId);
+    markLocalMutation(movedItem.id, nowTs);
+    if (targetListId) markLocalMutation(targetListId, nowTs);
     await saveSubcollectionDoc(targetWhId, 'items', movedItem);
-    upsertLocalItem(movedItem);
 
     if (oldWhId !== targetWhId) {
-      await deleteSubcollectionDoc(oldWhId, 'items', item.id);
+      try {
+        markLocalMutation(item.id, nowTs);
+        await deleteSubcollectionDoc(oldWhId, 'items', item.id);
+      } catch (deleteErr) {
+        try {
+          await deleteSubcollectionDoc(targetWhId, 'items', movedItem.id);
+        } catch (_) {}
+        throw deleteErr;
+      }
+    }
+
+    if (createdList) {
+      upsertLocalList(createdList);
+    }
+
+    state.items = [
+      ...state.items.filter(i => i.id !== movedItem.id),
+      { ...movedItem }
+    ];
+
+    if (oldWhId !== targetWhId) {
       state.activeWarehouseId = targetWhId;
       localStorage.setItem('sp_active_wh', targetWhId);
       state.activeView = targetListId;
@@ -1209,7 +1267,7 @@ export async function deleteItemWithUndo(itemId) {
   const deletedItem = { ...item };
 
   try {
-    markLocalMutation(itemId);
+    markLocalMutation(itemId, Date.now());
     await deleteSubcollectionDoc(deletedItem.warehouseId, 'items', itemId);
     removeLocalItem(itemId);
     if (isOfflineNow()) {
@@ -1239,11 +1297,12 @@ export async function deleteItemWithUndo(itemId) {
     undoBtn.onclick = async () => {
       if (!uiState.lastDeletedItem) return;
       if (!requireSignedIn()) return;
-      const restored = { ...uiState.lastDeletedItem, updatedAt: Date.now() };
+      const nowTs = Date.now();
+      const restored = { ...uiState.lastDeletedItem, updatedAt: nowTs };
       uiState.lastDeletedItem = null;
       try {
-        markLocalMutation(restored.id);
-        if (restored.listId) markLocalMutation(restored.listId);
+        markLocalMutation(restored.id, nowTs);
+        if (restored.listId) markLocalMutation(restored.listId, nowTs);
         await saveSubcollectionDoc(restored.warehouseId, 'items', restored);
         upsertLocalItem(restored);
         if (isOfflineNow()) {
@@ -1395,6 +1454,7 @@ export async function saveShelvingChanges() {
   try {
     const existingWhLocs = state.locations.filter(l => l.warehouseId === whId);
     const keptIds = new Set(sanitized.map(d => d.id));
+    const nowTs = Date.now();
 
     for (const oldLoc of existingWhLocs) {
       if (!keptIds.has(oldLoc.id)) {
@@ -1409,9 +1469,9 @@ export async function saveShelvingChanges() {
       if (d.originalName !== undefined && d.originalName !== d.name) {
         const affected = state.items.filter(i => i.warehouseId === whId && i.location === d.originalName);
         for (const it of affected) {
-          markLocalMutation(it.id);
-          if (it.listId) markLocalMutation(it.listId);
-          await saveSubcollectionDoc(whId, 'items', { ...it, location: d.name, updatedAt: Date.now() });
+          markLocalMutation(it.id, nowTs);
+          if (it.listId) markLocalMutation(it.listId, nowTs);
+          await saveSubcollectionDoc(whId, 'items', { ...it, location: d.name, updatedAt: nowTs });
         }
       }
     }
@@ -1424,7 +1484,7 @@ export async function saveShelvingChanges() {
       if (d.originalName !== undefined && d.originalName !== d.name) {
         state.items = state.items.map(i =>
           (i.warehouseId === whId && i.location === d.originalName)
-            ? { ...i, location: d.name, updatedAt: Date.now() }
+            ? { ...i, location: d.name, updatedAt: nowTs }
             : i
         );
       }
@@ -1544,6 +1604,7 @@ export async function saveCustomFieldsChanges() {
     await saveGlobalFieldsSchema(nextFields);
     state.globalFields = nextFields;
     customFieldsDraft = [];
+    const nowTs = Date.now();
 
     for (const item of state.items) {
       let itemChanged = false;
@@ -1567,10 +1628,10 @@ export async function saveCustomFieldsChanges() {
         const updatedItem = {
           ...item,
           customValues: nextCustomValues,
-          updatedAt: Date.now()
+          updatedAt: nowTs
         };
-        markLocalMutation(item.id);
-        if (item.listId) markLocalMutation(item.listId);
+        markLocalMutation(item.id, nowTs);
+        if (item.listId) markLocalMutation(item.listId, nowTs);
         await saveSubcollectionDoc(item.warehouseId, 'items', updatedItem);
         upsertLocalItem(updatedItem);
       }
@@ -1727,6 +1788,7 @@ function processImportedJsonFile(file) {
       const user = state.currentUser;
       const isOverride = Boolean(existingWh);
       const targetWhId = isOverride ? existingWh.id : uid('wh');
+      const nowTs = Date.now();
 
       if (isOverride) {
         const oldLists = state.lists.filter(l => l.warehouseId === targetWhId);
@@ -1742,7 +1804,7 @@ function processImportedJsonFile(file) {
         ? {
             ...existingWh,
             name: importedName,
-            updatedAt: Date.now()
+            updatedAt: nowTs
           }
         : {
             id: targetWhId,
@@ -1752,7 +1814,7 @@ function processImportedJsonFile(file) {
             memberUids: [user.uid],
             memberEmails: user.email ? [user.email] : [],
             cloudSynced: !isOfflineNow(),
-            updatedAt: Date.now()
+            updatedAt: nowTs
           };
 
       await saveWarehouseDoc(whDoc);
@@ -1763,7 +1825,7 @@ function processImportedJsonFile(file) {
           ...l,
           id: isOverride && l.id ? l.id : uid('lst'),
           warehouseId: targetWhId,
-          updatedAt: Date.now()
+          updatedAt: nowTs
         };
         await saveSubcollectionDoc(targetWhId, 'lists', listDoc);
         nextLists.push(listDoc);
@@ -1775,7 +1837,7 @@ function processImportedJsonFile(file) {
           ...it,
           id: isOverride && it.id ? it.id : uid('itm'),
           warehouseId: targetWhId,
-          updatedAt: Date.now()
+          updatedAt: nowTs
         };
         await saveSubcollectionDoc(targetWhId, 'items', itemDoc);
         nextItems.push(itemDoc);

@@ -29,6 +29,11 @@ function toOpTs(op) {
   return Number.isFinite(n) ? n : 0;
 }
 
+function toTs(val) {
+  const n = Number(val ?? 0);
+  return Number.isFinite(n) ? n : 0;
+}
+
 const initialCachedData = readStorageJson(CACHED_DATA_STORAGE_KEY, null);
 const initialOfflineOps = readStorageJson(OFFLINE_QUEUE_STORAGE_KEY, []);
 
@@ -66,14 +71,15 @@ export const uiState = {
   highlightedListIds: new Set(),
   highlightStartedAt: new Map(), // Map<id, timestampMs>
   highlightTimers: new Map(),
-  recentLocalMutations: new Map(), // Map<id, expiresAtMs>
+  recentLocalMutations: new Map(), // Map<id, { expiresAt: number, minUpdatedAt: number }>
   warehouseSubListeners: new Map(), // Map<whId, Array<() => void>>
   hydratedWarehouseIds: new Set(), // Set<whId> hydrated on login / fetch
   pendingOfflineOps: Array.isArray(initialOfflineOps) ? initialOfflineOps : [] // Array<{ key, type, whId, subcol?, docId?, payload?, fields?, memberUid?, memberEmail?, userUid?, userEmail?, accessKey?, createdOffline?, updatedAt }>
 };
 
 const HIGHLIGHT_DURATION_MS = 2150;
-const LOCAL_MUTATION_TTL_MS = 5000;
+const LOCAL_MUTATION_TTL_MS = 8000;
+const LOCAL_MUTATION_TS_TOLERANCE_MS = 50;
 
 export function persistOfflineQueue() {
   writeStorageJson(OFFLINE_QUEUE_STORAGE_KEY, Array.isArray(uiState.pendingOfflineOps) ? uiState.pendingOfflineOps : []);
@@ -192,24 +198,40 @@ export function clearOfflineQueue() {
   persistOfflineQueue();
 }
 
-export function markLocalMutation(id) {
+export function markLocalMutation(id, updatedAt = Date.now()) {
   if (!id) return;
-  uiState.recentLocalMutations.set(String(id), Date.now() + LOCAL_MUTATION_TTL_MS);
+  const key = String(id);
+  const now = Date.now();
+  const ts = toTs(updatedAt) || now;
+  const prev = uiState.recentLocalMutations.get(key);
+  const nextMinTs = prev && typeof prev === 'object'
+    ? Math.max(toTs(prev.minUpdatedAt), ts)
+    : ts;
+
+  uiState.recentLocalMutations.set(key, {
+    expiresAt: Math.max(now, nextMinTs) + LOCAL_MUTATION_TTL_MS,
+    minUpdatedAt: nextMinTs
+  });
 }
 
-function consumeRecentLocalMutation(id) {
+export function hasRecentLocalMutation(id, entityUpdatedAt = 0) {
   if (!id) return false;
   const key = String(id);
-  const expiresAt = uiState.recentLocalMutations.get(key);
-  if (!expiresAt) return false;
+  const entry = uiState.recentLocalMutations.get(key);
+  if (!entry) return false;
 
-  if (Date.now() <= expiresAt) {
+  const now = Date.now();
+  const expiresAt = typeof entry === 'object' ? toTs(entry.expiresAt) : toTs(entry);
+  if (now > expiresAt) {
     uiState.recentLocalMutations.delete(key);
-    return true;
+    return false;
   }
 
-  uiState.recentLocalMutations.delete(key);
-  return false;
+  if (typeof entry === 'object' && toTs(entry.minUpdatedAt) > 0 && toTs(entityUpdatedAt) > 0) {
+    return toTs(entityUpdatedAt) <= toTs(entry.minUpdatedAt) + LOCAL_MUTATION_TS_TOLERANCE_MS;
+  }
+
+  return true;
 }
 
 function getItemDiffSignature(item) {
@@ -290,12 +312,14 @@ export function syncItemDiffHighlights(nextItemsForWarehouse, whId, onExpire) {
   }
 
   const prevMap = uiState.prevItemSnapshots.get(whId);
+  const nextItemsById = new Map(nextItemsForWarehouse.map(i => [i.id, i]));
   let hasChanges = false;
 
   for (const [id, sig] of nextMap.entries()) {
     const prevSig = prevMap.get(id);
     if (prevSig === undefined || prevSig !== sig) {
-      if (consumeRecentLocalMutation(id)) {
+      const nextItem = nextItemsById.get(id);
+      if (hasRecentLocalMutation(id, nextItem?.updatedAt)) {
         continue;
       }
       uiState.highlightedItemIds.add(id);
@@ -325,12 +349,14 @@ export function syncListDiffHighlights(nextListsForWarehouse, whId, onExpire) {
   }
 
   const prevMap = uiState.prevListSnapshots.get(whId);
+  const nextListsById = new Map(nextListsForWarehouse.map(l => [l.id, l]));
   let hasChanges = false;
 
   for (const [id, sig] of nextMap.entries()) {
     const prevSig = prevMap.get(id);
     if (prevSig === undefined || prevSig !== sig) {
-      if (consumeRecentLocalMutation(id)) {
+      const nextList = nextListsById.get(id);
+      if (hasRecentLocalMutation(id, nextList?.updatedAt)) {
         continue;
       }
       uiState.highlightedListIds.add(id);

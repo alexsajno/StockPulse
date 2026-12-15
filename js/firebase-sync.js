@@ -49,11 +49,13 @@ import {
   syncListDiffHighlights,
   applyActiveSyncHighlightsToDom,
   markLocalMutation,
+  hasRecentLocalMutation,
   enqueueOfflineOp,
   clearOfflineQueue,
   persistOfflineQueue,
   persistCachedAppData
 } from './state.js';
+import { isItemQtyAdjustInFlight } from './actions.js';
 import { t, formatText, getLocalizedAuthError } from './i18n.js';
 import {
   renderAll,
@@ -202,11 +204,8 @@ function highlightParentListsForItems(prevWhItems, nextWhItems) {
     );
 
     if ((isNew || isChanged) && nextItem.listId) {
-      const now = Date.now();
-      const itemExpiresAt = uiState.recentLocalMutations.get(String(id));
-      const listExpiresAt = uiState.recentLocalMutations.get(String(nextItem.listId));
-      const isLocalItemChange = typeof itemExpiresAt === 'number' && now <= itemExpiresAt;
-      const isLocalListChange = typeof listExpiresAt === 'number' && now <= listExpiresAt;
+      const isLocalItemChange = hasRecentLocalMutation(id, nextItem.updatedAt);
+      const isLocalListChange = hasRecentLocalMutation(nextItem.listId);
 
       if (!isLocalItemChange && !isLocalListChange) {
         affectedListIds.add(nextItem.listId);
@@ -236,8 +235,8 @@ function highlightParentListsForItems(prevWhItems, nextWhItems) {
 async function replaySingleOfflineOp(op) {
   switch (op.type) {
     case 'saveWarehouse': {
-      markLocalMutation(op.whId);
       const opTs = toTs(op.updatedAt ?? op.payload?.updatedAt);
+      markLocalMutation(op.whId, opTs);
       const ref = doc(firestore, 'warehouses', op.whId);
       await runTransaction(firestore, async (tx) => {
         const snap = await tx.get(ref);
@@ -253,8 +252,8 @@ async function replaySingleOfflineOp(op) {
       break;
     }
     case 'updateWarehouseFields': {
-      markLocalMutation(op.whId);
       const opTs = toTs(op.updatedAt ?? op.fields?.updatedAt);
+      markLocalMutation(op.whId, opTs);
       const ref = doc(firestore, 'warehouses', op.whId);
       await runTransaction(firestore, async (tx) => {
         const snap = await tx.get(ref);
@@ -295,9 +294,9 @@ async function replaySingleOfflineOp(op) {
       break;
     }
     case 'saveSubdoc': {
-      markLocalMutation(op.docId);
-      if (op.payload?.listId) markLocalMutation(op.payload.listId);
       const opTs = toTs(op.updatedAt ?? op.payload?.updatedAt);
+      markLocalMutation(op.docId, opTs);
+      if (op.payload?.listId) markLocalMutation(op.payload.listId, opTs);
       const ref = doc(firestore, 'warehouses', op.whId, op.subcol, op.docId);
       await runTransaction(firestore, async (tx) => {
         const snap = await tx.get(ref);
@@ -312,8 +311,8 @@ async function replaySingleOfflineOp(op) {
       break;
     }
     case 'deleteSubdoc': {
-      markLocalMutation(op.docId);
       const opTs = toTs(op.updatedAt);
+      markLocalMutation(op.docId, opTs);
       const ref = doc(firestore, 'warehouses', op.whId, op.subcol, op.docId);
       if (opTs > 0) {
         await runTransaction(firestore, async (tx) => {
@@ -354,8 +353,8 @@ async function replaySingleOfflineOp(op) {
       break;
     }
     case 'removeMember': {
-      markLocalMutation(op.whId);
       const opTs = toTs(op.updatedAt) || Date.now();
+      markLocalMutation(op.whId, opTs);
       const ref = doc(firestore, 'warehouses', op.whId);
       await runTransaction(firestore, async (tx) => {
         const snap = await tx.get(ref);
@@ -1048,8 +1047,24 @@ export function attachWarehouseSubcollections(whId, isRetry = false) {
       clearWarehouseRetryTimer(whId);
       setDbOnlineStatus(true);
       const prevWhItems = state.items.filter(i => i.warehouseId === whId);
+      const prevById = new Map(prevWhItems.map(i => [i.id, i]));
       const remoteItems = snap.docs.map(d => ({ id: d.id, ...d.data(), warehouseId: whId }));
-      const nextWhItems = mergePendingSubdocs(whId, 'items', remoteItems);
+      const mergedItems = mergePendingSubdocs(whId, 'items', remoteItems);
+
+      // Preserve in-flight local quantity adjustments so an earlier/in-flight
+      // snapshot never rolls back rapid +/- clicks while the queue is draining.
+      const nextWhItems = mergedItems.map((remoteOrPendingItem) => {
+        const localItem = prevById.get(remoteOrPendingItem.id);
+        if (
+          localItem &&
+          isItemQtyAdjustInFlight(remoteOrPendingItem.id) &&
+          toTs(localItem.updatedAt) >= toTs(remoteOrPendingItem.updatedAt)
+        ) {
+          return { ...remoteOrPendingItem, ...localItem };
+        }
+        return remoteOrPendingItem;
+      });
+
       state.items = [
         ...state.items.filter(i => i.warehouseId !== whId),
         ...nextWhItems
@@ -1312,7 +1327,8 @@ export async function removeWarehouseMemberFromCloud(whId, memberUid, memberEmai
 
   try {
     const whRef = doc(firestore, 'warehouses', whId);
-    const updates = { updatedAt: Date.now() };
+    const updatedAt = Date.now();
+    const updates = { updatedAt };
     if (memberUid) {
       updates.memberUids = arrayRemove(memberUid);
     }
@@ -1320,7 +1336,7 @@ export async function removeWarehouseMemberFromCloud(whId, memberUid, memberEmai
       updates.memberEmails = arrayRemove(memberEmail);
     }
 
-    markLocalMutation(whId);
+    markLocalMutation(whId, updatedAt);
     await updateDoc(whRef, updates);
 
     if (memberUid && Array.isArray(wh.memberUids)) {
