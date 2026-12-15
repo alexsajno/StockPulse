@@ -66,9 +66,7 @@ let firebaseApp = null;
 export let auth = null;
 export let firestore = null;
 let healthCheckTimer = null;
-let subcollectionRetryTimer = null;
-let subcollectionRetryWhId = null;
-let subcollectionRetryCount = 0;
+const subcollectionRetryState = new Map(); // Map<whId, { timer, count }>
 let isFlushingOfflineQueue = false;
 let wasEverDisconnected = false;
 
@@ -120,32 +118,43 @@ function cleanupRemovedWarehouseMaps(validIdsSet) {
       if (!validIdsSet.has(key)) uiState.prevListSnapshots.delete(key);
     }
   }
+  if (uiState.hydratedWarehouseIds) {
+    for (const whId of uiState.hydratedWarehouseIds) {
+      if (!validIdsSet.has(whId)) uiState.hydratedWarehouseIds.delete(whId);
+    }
+  }
+}
+
+function clearWarehouseRetryTimer(whId) {
+  const entry = subcollectionRetryState.get(whId);
+  if (entry?.timer) {
+    clearTimeout(entry.timer);
+  }
+  subcollectionRetryState.delete(whId);
 }
 
 function scheduleSubcollectionRetry(whId, label, err) {
   if (err?.code === 'permission-denied') {
-    if (subcollectionRetryWhId !== whId) {
-      subcollectionRetryWhId = whId;
-      subcollectionRetryCount = 0;
-    }
-    if (subcollectionRetryCount < RETRY_DELAYS_MS.length) {
-      const delay = RETRY_DELAYS_MS[subcollectionRetryCount];
-      subcollectionRetryCount += 1;
-      if (subcollectionRetryTimer) clearTimeout(subcollectionRetryTimer);
-      subcollectionRetryTimer = setTimeout(async () => {
-        subcollectionRetryTimer = null;
-        if (!auth?.currentUser || !firestore || state.activeWarehouseId !== whId) return;
+    const current = subcollectionRetryState.get(whId) || { timer: null, count: 0 };
+    if (current.count < RETRY_DELAYS_MS.length) {
+      const delay = RETRY_DELAYS_MS[current.count];
+      if (current.timer) clearTimeout(current.timer);
+      const timer = setTimeout(async () => {
+        subcollectionRetryState.delete(whId);
+        if (!auth?.currentUser || !firestore) return;
+        if (!state.warehouses.some(w => w.id === whId)) return;
         try {
           await getDocFromServer(doc(firestore, 'warehouses', whId));
         } catch (_) {}
-        if (auth?.currentUser && state.activeWarehouseId === whId) {
-          attachActiveWarehouseSubcollections(true);
+        if (auth?.currentUser && state.warehouses.some(w => w.id === whId)) {
+          attachWarehouseSubcollections(whId, true);
         }
       }, delay);
+      subcollectionRetryState.set(whId, { timer, count: current.count + 1 });
       return;
     }
   }
-  console.error(`${label} snapshot error:`, err);
+  console.error(`${label} snapshot error (${whId}):`, err);
   handleDbConnectionFailure(err);
 }
 
@@ -541,11 +550,37 @@ export async function signOutFirebase() {
   showToast(t('signedOutMsg'), 'info');
 }
 
-export function detachWarehouseListeners() {
-  if (subcollectionRetryTimer) {
-    clearTimeout(subcollectionRetryTimer);
-    subcollectionRetryTimer = null;
+function rebuildFlatWarehouseListeners() {
+  const flat = [];
+  for (const unsubs of uiState.warehouseSubListeners.values()) {
+    if (Array.isArray(unsubs)) {
+      flat.push(...unsubs);
+    }
   }
+  state.warehouseListeners = flat;
+}
+
+export function detachWarehouseListeners(whId = null) {
+  if (whId) {
+    clearWarehouseRetryTimer(whId);
+    const unsubs = uiState.warehouseSubListeners.get(whId);
+    if (Array.isArray(unsubs)) {
+      unsubs.forEach(unsub => { try { unsub(); } catch (_) {} });
+    }
+    uiState.warehouseSubListeners.delete(whId);
+    rebuildFlatWarehouseListeners();
+    return;
+  }
+
+  for (const id of Array.from(subcollectionRetryState.keys())) {
+    clearWarehouseRetryTimer(id);
+  }
+  for (const unsubs of uiState.warehouseSubListeners.values()) {
+    if (Array.isArray(unsubs)) {
+      unsubs.forEach(unsub => { try { unsub(); } catch (_) {} });
+    }
+  }
+  uiState.warehouseSubListeners.clear();
   state.warehouseListeners.forEach(unsub => { try { unsub(); } catch (_) {} });
   state.warehouseListeners = [];
 }
@@ -560,6 +595,95 @@ function getPendingOpKeysSet() {
   return new Set((uiState.pendingOfflineOps || []).map(op => op.key).filter(Boolean));
 }
 
+async function hydrateAllWarehousesData(userUid, userEmailLower, warehouses) {
+  if (!firestore || !state.currentUser || !navigator.onLine) return;
+
+  try {
+    const [adminsSnap, fieldsSnap] = await Promise.all([
+      getDocFromServer(doc(firestore, 'meta', 'schemaAdmins')).catch(() => null),
+      getDocFromServer(doc(firestore, 'meta', 'globalFields')).catch(() => null)
+    ]);
+
+    if (adminsSnap) {
+      if (adminsSnap.exists() && Array.isArray(adminsSnap.data().adminEmails)) {
+        const normalized = adminsSnap.data().adminEmails.map(e => String(e || '').trim().toLowerCase());
+        state.isSchemaAdmin = Boolean(userEmailLower && normalized.includes(userEmailLower));
+      } else {
+        state.isSchemaAdmin = false;
+      }
+    }
+
+    if (fieldsSnap && !getPendingOpKeysSet().has('meta:globalFields')) {
+      state.globalFields = fieldsSnap.exists() ? (fieldsSnap.data().fields || []) : [];
+    }
+  } catch (_) {}
+
+  const validWhIds = new Set(warehouses.map(w => w.id));
+  await Promise.all(
+    warehouses.map(async (wh) => {
+      const whId = wh.id;
+      if (!auth?.currentUser || auth.currentUser.uid !== userUid || !validWhIds.has(whId)) return;
+
+      try {
+        const [listsSnap, itemsSnap, locsSnap] = await Promise.all([
+          getDocs(collection(firestore, 'warehouses', whId, 'lists')),
+          getDocs(collection(firestore, 'warehouses', whId, 'items')),
+          getDocs(collection(firestore, 'warehouses', whId, 'locations'))
+        ]);
+
+        if (!auth?.currentUser || auth.currentUser.uid !== userUid) return;
+
+        const remoteLists = listsSnap.docs.map(d => ({ id: d.id, ...d.data(), warehouseId: whId }));
+        const remoteItems = itemsSnap.docs.map(d => ({ id: d.id, ...d.data(), warehouseId: whId }));
+        const remoteLocs = locsSnap.docs.map(d => ({ id: d.id, ...d.data(), warehouseId: whId }));
+
+        const nextWhLists = mergePendingSubdocs(whId, 'lists', remoteLists);
+        const nextWhItems = mergePendingSubdocs(whId, 'items', remoteItems);
+        const nextWhLocs = mergePendingSubdocs(whId, 'locations', remoteLocs);
+
+        state.lists = [
+          ...state.lists.filter(l => l.warehouseId !== whId),
+          ...nextWhLists
+        ];
+        state.items = [
+          ...state.items.filter(i => i.warehouseId !== whId),
+          ...nextWhItems
+        ];
+        state.locations = [
+          ...state.locations.filter(loc => loc.warehouseId !== whId),
+          ...nextWhLocs
+        ];
+
+        uiState.hydratedWarehouseIds.add(whId);
+      } catch (err) {
+        console.warn(`Initial hydration warning for warehouse ${whId}:`, err);
+      }
+    })
+  );
+
+  ensureValidActiveView();
+  renderWithHighlights();
+}
+
+function syncAllWarehouseSubcollections(whIds, forceReattach = false) {
+  const targetIds = new Set(Array.isArray(whIds) ? whIds : []);
+
+  // Detach listeners and purge data for removed warehouses
+  for (const existingWhId of Array.from(uiState.warehouseSubListeners.keys())) {
+    if (!targetIds.has(existingWhId)) {
+      detachWarehouseListeners(existingWhId);
+    }
+  }
+
+  for (const whId of targetIds) {
+    if (forceReattach || !uiState.warehouseSubListeners.has(whId)) {
+      attachWarehouseSubcollections(whId, forceReattach);
+    }
+  }
+
+  rebuildFlatWarehouseListeners();
+}
+
 export function attachUserCloudSync() {
   detachAllCloudListeners();
   if (!state.currentUser || !firestore) {
@@ -569,6 +693,7 @@ export function attachUserCloudSync() {
 
   const user = state.currentUser;
   const userEmailLower = (user.email || '').trim().toLowerCase();
+  let initialHydrationStarted = false;
 
   const unsubAdmins = onSnapshot(
     doc(firestore, 'meta', 'schemaAdmins'),
@@ -611,10 +736,9 @@ export function attachUserCloudSync() {
 
   const unsubWarehouses = onSnapshot(
     whQuery,
-    (snap) => {
+    async (snap) => {
       setDbOnlineStatus(true);
       const pendingKeys = getPendingOpKeysSet();
-      const prevActiveId = state.activeWarehouseId;
 
       const remoteWarehouses = snap.docs.map(d => ({ id: d.id, ...d.data() }));
       const byId = new Map(remoteWarehouses.map(w => [w.id, w]));
@@ -669,10 +793,14 @@ export function attachUserCloudSync() {
         return;
       }
 
-      const activeWh = getActiveWarehouse();
-      if (activeWh && (prevActiveId !== activeWh.id || state.warehouseListeners.length === 0)) {
-        attachActiveWarehouseSubcollections();
+      getActiveWarehouse();
+      syncAllWarehouseSubcollections(Array.from(validWhIds));
+
+      if (!initialHydrationStarted) {
+        initialHydrationStarted = true;
+        await hydrateAllWarehousesData(user.uid, userEmailLower, state.warehouses);
       } else {
+        ensureValidActiveView();
         renderWithHighlights();
       }
     },
@@ -698,31 +826,20 @@ function mergePendingSubdocs(whId, subcol, remoteDocs) {
   return Array.from(map.values());
 }
 
-export function attachActiveWarehouseSubcollections(isRetry = false) {
-  detachWarehouseListeners();
-  const wh = getActiveWarehouse();
-  if (!state.currentUser || !firestore || !wh) {
-    state.lists = [];
-    state.items = [];
-    state.locations = [];
-    renderAll();
-    return;
-  }
+export function attachWarehouseSubcollections(whId, isRetry = false) {
+  if (!whId || !state.currentUser || !firestore) return;
+  if (!state.warehouses.some(w => w.id === whId)) return;
 
-  const whId = wh.id;
+  detachWarehouseListeners(whId);
   if (!isRetry) {
-    subcollectionRetryWhId = null;
-    subcollectionRetryCount = 0;
+    clearWarehouseRetryTimer(whId);
   }
-  state.activeWarehouseId = whId;
-  localStorage.setItem('sp_active_wh', whId);
 
   const unsubLists = onSnapshot(
     collection(firestore, 'warehouses', whId, 'lists'),
     (snap) => {
-      if (!auth?.currentUser || state.activeWarehouseId !== whId) return;
-      subcollectionRetryWhId = null;
-      subcollectionRetryCount = 0;
+      if (!auth?.currentUser || !state.warehouses.some(w => w.id === whId)) return;
+      clearWarehouseRetryTimer(whId);
       setDbOnlineStatus(true);
       const remoteLists = snap.docs.map(d => ({ id: d.id, ...d.data(), warehouseId: whId }));
       const nextWhLists = mergePendingSubdocs(whId, 'lists', remoteLists);
@@ -731,14 +848,20 @@ export function attachActiveWarehouseSubcollections(isRetry = false) {
         ...nextWhLists
       ];
       syncListDiffHighlights(nextWhLists, whId, () => {
-        renderSidebarLists();
-        requestAnimationFrame(() => applyActiveSyncHighlightsToDom());
+        if (state.activeWarehouseId === whId) {
+          renderSidebarLists();
+          requestAnimationFrame(() => applyActiveSyncHighlightsToDom());
+        }
       });
-      ensureValidActiveView();
-      renderWithHighlights();
+      if (state.activeWarehouseId === whId) {
+        ensureValidActiveView();
+        renderWithHighlights();
+      } else {
+        renderSidebarLists();
+      }
     },
     (err) => {
-      if (!auth?.currentUser || state.activeWarehouseId !== whId) return;
+      if (!auth?.currentUser || !state.warehouses.some(w => w.id === whId)) return;
       scheduleSubcollectionRetry(whId, 'Lists', err);
     }
   );
@@ -746,9 +869,8 @@ export function attachActiveWarehouseSubcollections(isRetry = false) {
   const unsubItems = onSnapshot(
     collection(firestore, 'warehouses', whId, 'items'),
     (snap) => {
-      if (!auth?.currentUser || state.activeWarehouseId !== whId) return;
-      subcollectionRetryWhId = null;
-      subcollectionRetryCount = 0;
+      if (!auth?.currentUser || !state.warehouses.some(w => w.id === whId)) return;
+      clearWarehouseRetryTimer(whId);
       setDbOnlineStatus(true);
       const prevWhItems = state.items.filter(i => i.warehouseId === whId);
       const remoteItems = snap.docs.map(d => ({ id: d.id, ...d.data(), warehouseId: whId }));
@@ -758,14 +880,20 @@ export function attachActiveWarehouseSubcollections(isRetry = false) {
         ...nextWhItems
       ];
       syncItemDiffHighlights(nextWhItems, whId, () => {
-        renderItems();
-        requestAnimationFrame(() => applyActiveSyncHighlightsToDom());
+        if (state.activeWarehouseId === whId) {
+          renderItems();
+          requestAnimationFrame(() => applyActiveSyncHighlightsToDom());
+        }
       });
-      highlightParentListsForItems(prevWhItems, nextWhItems);
-      renderWithHighlights();
+      if (state.activeWarehouseId === whId) {
+        highlightParentListsForItems(prevWhItems, nextWhItems);
+        renderWithHighlights();
+      } else {
+        renderSidebarLists();
+      }
     },
     (err) => {
-      if (!auth?.currentUser || state.activeWarehouseId !== whId) return;
+      if (!auth?.currentUser || !state.warehouses.some(w => w.id === whId)) return;
       scheduleSubcollectionRetry(whId, 'Items', err);
     }
   );
@@ -773,9 +901,8 @@ export function attachActiveWarehouseSubcollections(isRetry = false) {
   const unsubLocs = onSnapshot(
     collection(firestore, 'warehouses', whId, 'locations'),
     (snap) => {
-      if (!auth?.currentUser || state.activeWarehouseId !== whId) return;
-      subcollectionRetryWhId = null;
-      subcollectionRetryCount = 0;
+      if (!auth?.currentUser || !state.warehouses.some(w => w.id === whId)) return;
+      clearWarehouseRetryTimer(whId);
       setDbOnlineStatus(true);
       const remoteLocs = snap.docs.map(d => ({ id: d.id, ...d.data(), warehouseId: whId }));
       const nextWhLocs = mergePendingSubdocs(whId, 'locations', remoteLocs);
@@ -783,15 +910,41 @@ export function attachActiveWarehouseSubcollections(isRetry = false) {
         ...state.locations.filter(l => l.warehouseId !== whId),
         ...nextWhLocs
       ];
-      renderWithHighlights();
+      if (state.activeWarehouseId === whId) {
+        renderWithHighlights();
+      }
     },
     (err) => {
-      if (!auth?.currentUser || state.activeWarehouseId !== whId) return;
+      if (!auth?.currentUser || !state.warehouses.some(w => w.id === whId)) return;
       scheduleSubcollectionRetry(whId, 'Locations', err);
     }
   );
 
-  state.warehouseListeners.push(unsubLists, unsubItems, unsubLocs);
+  uiState.warehouseSubListeners.set(whId, [unsubLists, unsubItems, unsubLocs]);
+  rebuildFlatWarehouseListeners();
+}
+
+export function attachActiveWarehouseSubcollections(isRetry = false) {
+  const wh = getActiveWarehouse();
+  if (!state.currentUser || !firestore || !wh) {
+    if (!wh && (!state.warehouses || state.warehouses.length === 0)) {
+      detachWarehouseListeners();
+      state.lists = [];
+      state.items = [];
+      state.locations = [];
+      renderAll();
+    }
+    return;
+  }
+
+  state.activeWarehouseId = wh.id;
+  localStorage.setItem('sp_active_wh', wh.id);
+
+  if (!uiState.warehouseSubListeners.has(wh.id) || isRetry) {
+    attachWarehouseSubcollections(wh.id, isRetry);
+  } else {
+    renderWithHighlights();
+  }
 }
 
 export async function joinWarehouseByIdAndKey(whId, key, onJoinedSwitchWarehouse = null) {
@@ -873,11 +1026,12 @@ export async function joinWarehouseByIdAndKey(whId, key, onJoinedSwitchWarehouse
 
     state.activeWarehouseId = whId;
     localStorage.setItem('sp_active_wh', whId);
+    attachWarehouseSubcollections(whId);
 
     if (typeof onJoinedSwitchWarehouse === 'function') {
       await onJoinedSwitchWarehouse(whId);
     } else {
-      attachActiveWarehouseSubcollections();
+      renderWithHighlights();
     }
 
     showToast(formatText('unlockedAndJoinedMsg', { warehouse: whData.name || whId }), 'success');
@@ -919,6 +1073,7 @@ export async function leaveSharedWarehouse(whId) {
       userEmail: user.email || '',
       updatedAt: Date.now()
     });
+    detachWarehouseListeners(whId);
     state.warehouses = state.warehouses.filter(w => w.id !== whId);
     state.lists = state.lists.filter(l => l.warehouseId !== whId);
     state.items = state.items.filter(i => i.warehouseId !== whId);

@@ -32,6 +32,8 @@ export const uiState = {
   highlightStartedAt: new Map(), // Map<id, timestampMs>
   highlightTimers: new Map(),
   recentLocalMutations: new Map(), // Map<id, expiresAtMs>
+  warehouseSubListeners: new Map(), // Map<whId, Array<() => void>>
+  hydratedWarehouseIds: new Set(), // Set<whId> hydrated on login / fetch
   pendingOfflineOps: [] // Array<{ key, type, whId, subcol?, docId?, payload?, fields?, memberUid?, memberEmail?, userUid?, userEmail?, accessKey?, createdOffline?, updatedAt }>
 };
 
@@ -74,7 +76,6 @@ export function enqueueOfflineOp(op) {
       uiState.pendingOfflineOps = uiState.pendingOfflineOps.filter(existing => existing.key !== entry.key);
     }
     if (hadUnsyncedCreate) {
-      // Warehouse was created offline and never synced to Firestore; drop both create and delete
       return;
     }
     uiState.pendingOfflineOps.push(entry);
@@ -87,7 +88,6 @@ export function enqueueOfflineOp(op) {
       const existingOp = uiState.pendingOfflineOps[existingIdx];
       uiState.pendingOfflineOps.splice(existingIdx, 1);
       if (existingOp.type === 'saveSubdoc' && existingOp.createdOffline) {
-        // Created and deleted while offline before ever reaching Firestore
         return;
       }
     }
@@ -96,7 +96,6 @@ export function enqueueOfflineOp(op) {
   }
 
   if (entry.key) {
-    // Coalesce operations targeting the same entity (last write wins)
     const idx = uiState.pendingOfflineOps.findIndex(existing => existing.key === entry.key);
     if (idx >= 0) {
       const prev = uiState.pendingOfflineOps[idx];
@@ -161,7 +160,6 @@ function replayBlinkOnElement(el, id) {
   const elapsedMs = Math.max(0, Date.now() - startedAt);
   el.classList.remove('sync-blink');
   el.style.animationDelay = '';
-  // Force reflow so Edge restarts the keyframe cleanly
   void el.offsetWidth;
   if (elapsedMs > 0) {
     el.style.animationDelay = `-${elapsedMs}ms`;
@@ -331,7 +329,6 @@ export function parseInviteInput(rawInput) {
   const raw = (rawInput || '').trim();
   if (!raw) return null;
 
-  // Support full share URLs (?join=<whId>&key=<accessKey>)
   if (raw.startsWith('http://') || raw.startsWith('https://') || raw.includes('join=')) {
     try {
       const url = new URL(raw, window.location.origin);
@@ -340,12 +337,9 @@ export function parseInviteInput(rawInput) {
       if (warehouseId && accessKey) {
         return { warehouseId, accessKey };
       }
-    } catch (_) {
-      // Fall through to legacy delimiter check
-    }
+    } catch (_) {}
   }
 
-  // Also support legacy warehouseId::accessKey format
   if (raw.includes('::')) {
     const [warehouseId, accessKey] = raw.split('::').map(s => s.trim());
     if (warehouseId && accessKey) {
@@ -402,6 +396,8 @@ export function ensureValidActiveView() {
 export function resetAppDataState() {
   clearDiffTracking();
   clearOfflineQueue();
+  uiState.warehouseSubListeners.clear();
+  uiState.hydratedWarehouseIds.clear();
   state.warehouses = [];
   state.lists = [];
   state.items = [];

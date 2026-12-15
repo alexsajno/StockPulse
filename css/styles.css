@@ -156,6 +156,22 @@ html[dir="rtl"] select {
   backdrop-filter: blur(3px);
 }
 
+.modal-close-btn {
+  width: 2rem;
+  height: 2rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0.5rem;
+  font-size: 1.125rem;
+  line-height: 1;
+}
+
+.modal-close-btn svg {
+  width: 1rem;
+  height: 1rem;
+}
+
 #sidebar {
   height: 100vh;
   height: 100dvh;
