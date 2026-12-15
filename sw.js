@@ -1,4 +1,4 @@
-const CACHE_NAME = 'stockpulse-v11';
+const CACHE_NAME = 'stockpulse-v12';
 const APP_SHELL = [
   './',
   './index.html',
