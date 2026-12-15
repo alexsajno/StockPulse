@@ -1,7 +1,7 @@
 export const I18N = {
   en: {
     appTitle: "StockPulse — Inventory Manager",
-    activeWarehouse: "Active ggggg",
+    activeWarehouse: "Active Warehouse",
     deleteWarehouseDisabledTooltip: "Cannot delete the last remaining warehouse",
     deleteWarehouseNotOwnerTooltip: "Only the warehouse owner can delete this warehouse",
     deleteWarehouseLastTooltip: "Cannot delete the last remaining warehouse",
