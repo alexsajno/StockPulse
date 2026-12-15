@@ -529,9 +529,20 @@ export function renderWarehouseSelector() {
   const wh = getActiveWarehouse();
   const hasWh = Boolean(wh && warehouses.length > 0);
 
-  sel.innerHTML = warehouses.map(w =>
-    `<option value="${escapeHtml(w.id)}">${escapeHtml(w.name)}</option>`
-  ).join('');
+  const nameCounts = new Map();
+  for (const w of warehouses) {
+    const key = (w.name || '').trim().toLowerCase();
+    nameCounts.set(key, (nameCounts.get(key) || 0) + 1);
+  }
+
+  sel.innerHTML = warehouses.map(w => {
+    const key = (w.name || '').trim().toLowerCase();
+    const hasDuplicateName = (nameCounts.get(key) || 0) > 1;
+    const roleTag = hasDuplicateName
+      ? ` (${isWarehouseOwner(w) ? t('ownerBadge') : t('memberBadge')})`
+      : '';
+    return `<option value="${escapeHtml(w.id)}">${escapeHtml(`${w.name}${roleTag}`)}</option>`;
+  }).join('');
 
   if (hasWh) {
     sel.value = wh.id;
