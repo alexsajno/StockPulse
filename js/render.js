@@ -541,7 +541,7 @@ export function renderWarehouseSelector() {
   } else {
     sel.value = '';
   }
-  
+
   sel.disabled = !hasWh;
   sel.classList.toggle('opacity-50', !hasWh);
   sel.classList.toggle('cursor-not-allowed', !hasWh);
@@ -1012,11 +1012,39 @@ function clearDeleteAccountFormInputs() {
   }
 }
 
+function clearJoinWarehouseFormInputs() {
+  const inviteEl = document.getElementById('joinInviteInput');
+  if (inviteEl) inviteEl.value = '';
+}
+
+function clearWarehouseNameFormInputs() {
+  const nameEl = document.getElementById('warehouseNameInput');
+  const errEl = document.getElementById('warehouseNameError');
+  const submitBtn = document.getElementById('warehouseNameSubmitBtn');
+  if (nameEl) nameEl.value = '';
+  if (errEl) {
+    errEl.textContent = '';
+    errEl.classList.add('hidden');
+  }
+  if (submitBtn) submitBtn.disabled = true;
+}
+
+function clearItemFileInputs() {
+  const photoInput = document.getElementById('itemPhotoInput');
+  const cameraInput = document.getElementById('itemCameraInput');
+  if (photoInput) photoInput.value = '';
+  if (cameraInput) cameraInput.value = '';
+}
+
 export function openModal(id) {
   const el = document.getElementById(id);
   if (!el) return;
   if (id === 'cloudModal') {
     clearAuthFormInputs();
+  } else if (id === 'joinWarehouseModal') {
+    clearJoinWarehouseFormInputs();
+  } else if (id === 'warehouseNameModal') {
+    clearWarehouseNameFormInputs();
   }
   el.classList.remove('hidden');
   el.classList.add('flex');
@@ -1028,11 +1056,18 @@ export function closeModal(id) {
   if (!el) return;
   el.classList.add('hidden');
   el.classList.remove('flex');
+
   if (id === 'cloudModal') {
     clearAuthFormInputs();
     syncInteractiveControlsDisabledState();
   } else if (id === 'deleteAccountModal') {
     clearDeleteAccountFormInputs();
+  } else if (id === 'joinWarehouseModal') {
+    clearJoinWarehouseFormInputs();
+  } else if (id === 'warehouseNameModal') {
+    clearWarehouseNameFormInputs();
+  } else if (id === 'itemModal') {
+    clearItemFileInputs();
   }
 }
 

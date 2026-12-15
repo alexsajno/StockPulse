@@ -104,6 +104,11 @@ function clearAuthInputs({ includeEmail = false } = {}) {
   if (passEl) passEl.value = '';
 }
 
+function clearJoinWarehouseInput() {
+  const inp = document.getElementById('joinInviteInput');
+  if (inp) inp.value = '';
+}
+
 function renderWithHighlights() {
   renderAll();
   requestAnimationFrame(() => applyActiveSyncHighlightsToDom());
@@ -566,6 +571,7 @@ export async function signOutFirebase() {
   state.dbConnectionChecked = true;
   state.initialDataLoaded = true;
   clearAuthInputs({ includeEmail: true });
+  clearJoinWarehouseInput();
   closeModal('cloudModal');
   renderAll();
   try {
@@ -1099,8 +1105,7 @@ export async function submitJoinWarehouse(onJoinedSwitchWarehouse) {
 
   const ok = await joinWarehouseByIdAndKey(parsed.warehouseId, parsed.accessKey, onJoinedSwitchWarehouse);
   if (ok) {
-    const inp = document.getElementById('joinInviteInput');
-    if (inp) inp.value = '';
+    clearJoinWarehouseInput();
     closeModal('joinWarehouseModal');
   }
 }
@@ -1300,6 +1305,7 @@ export async function deleteUserAccountFromCloud(password = '') {
     state.isDbOnline = false;
     state.dbConnectionChecked = true;
     state.initialDataLoaded = true;
+    clearJoinWarehouseInput();
     updateAuthUI();
     renderAll();
     return { ok: true };
