@@ -75,8 +75,6 @@ import {
   importJsonBackup
 } from './actions.js';
 
-setMoveItemToSameListCallback(moveItemToSameWarehouseList);
-
 const globalHandlers = {
   changeLanguage,
   toggleFooterMenu,
@@ -145,8 +143,9 @@ const globalHandlers = {
   signOutFirebase
 };
 
-// Expose handlers globally for inline HTML attributes
+// Expose handlers immediately so inline HTML handlers are always defined
 Object.assign(window, globalHandlers);
+setMoveItemToSameListCallback(moveItemToSameWarehouseList);
 
 function registerServiceWorker() {
   if (!('serviceWorker' in navigator)) return;
