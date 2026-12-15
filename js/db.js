@@ -5,7 +5,8 @@ import {
   deleteDoc,
   collection,
   getDocs,
-  writeBatch
+  writeBatch,
+  runTransaction
 } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js";
 
 import { state, enqueueOfflineOp, persistCachedAppData } from './state.js';
@@ -18,6 +19,11 @@ const NETWORK_ERROR_CODES = new Set([
   'cancelled',
   'failed-precondition'
 ]);
+
+function toTs(val) {
+  const n = Number(val ?? 0);
+  return Number.isFinite(n) ? n : 0;
+}
 
 function isNetworkLikeError(err) {
   return !navigator.onLine || Boolean(err && NETWORK_ERROR_CODES.has(err.code));
@@ -44,32 +50,44 @@ function stripUndefined(obj) {
 export async function saveWarehouseDoc(wh) {
   assertSignedIn();
   const clean = stripUndefined(wh);
+  const incomingTs = toTs(clean.updatedAt) || Date.now();
+  const payloadWithTs = { ...clean, updatedAt: incomingTs };
+
   if (isOfflineNow()) {
     enqueueOfflineOp({
       key: `wh:${clean.id}`,
       type: 'saveWarehouse',
       whId: clean.id,
-      payload: clean,
-      updatedAt: clean.updatedAt || Date.now()
+      payload: payloadWithTs,
+      updatedAt: incomingTs
     });
     updateDbConnectionUI();
-    return clean;
+    return payloadWithTs;
   }
+
   try {
-    await setDoc(doc(firestore, 'warehouses', clean.id), clean, { merge: true });
+    const ref = doc(firestore, 'warehouses', clean.id);
+    await runTransaction(firestore, async (tx) => {
+      const snap = await tx.get(ref);
+      const existingTs = snap.exists() ? toTs(snap.data()?.updatedAt) : 0;
+      if (snap.exists() && existingTs > incomingTs) {
+        return;
+      }
+      tx.set(ref, payloadWithTs, { merge: true });
+    });
     persistCachedAppData();
-    return clean;
+    return payloadWithTs;
   } catch (err) {
     if (isNetworkLikeError(err)) {
       enqueueOfflineOp({
         key: `wh:${clean.id}`,
         type: 'saveWarehouse',
         whId: clean.id,
-        payload: clean,
-        updatedAt: clean.updatedAt || Date.now()
+        payload: payloadWithTs,
+        updatedAt: incomingTs
       });
       handleDbConnectionFailure(err);
-      return clean;
+      return payloadWithTs;
     }
     handleDbConnectionFailure(err);
     throw err;
@@ -79,19 +97,32 @@ export async function saveWarehouseDoc(wh) {
 export async function updateWarehouseFields(whId, fields) {
   assertSignedIn();
   const clean = stripUndefined(fields);
+  const incomingTs = toTs(clean.updatedAt) || Date.now();
+  const cleanWithTs = { ...clean, updatedAt: incomingTs };
+
   if (isOfflineNow()) {
     enqueueOfflineOp({
       key: `wh-fields:${whId}`,
       type: 'updateWarehouseFields',
       whId,
-      fields: clean,
-      updatedAt: clean.updatedAt || Date.now()
+      fields: cleanWithTs,
+      updatedAt: incomingTs
     });
     updateDbConnectionUI();
     return;
   }
+
   try {
-    await updateDoc(doc(firestore, 'warehouses', whId), clean);
+    const ref = doc(firestore, 'warehouses', whId);
+    await runTransaction(firestore, async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists()) return;
+      const existingTs = toTs(snap.data()?.updatedAt);
+      if (existingTs > incomingTs) {
+        return;
+      }
+      tx.update(ref, cleanWithTs);
+    });
     persistCachedAppData();
   } catch (err) {
     if (isNetworkLikeError(err)) {
@@ -99,8 +130,8 @@ export async function updateWarehouseFields(whId, fields) {
         key: `wh-fields:${whId}`,
         type: 'updateWarehouseFields',
         whId,
-        fields: clean,
-        updatedAt: clean.updatedAt || Date.now()
+        fields: cleanWithTs,
+        updatedAt: incomingTs
       });
       handleDbConnectionFailure(err);
       return;
@@ -156,6 +187,9 @@ export async function saveSubcollectionDoc(whId, subcol, docObj) {
     throw new Error('Missing warehouse ID or document ID.');
   }
   const clean = stripUndefined(docObj);
+  const incomingTs = toTs(clean.updatedAt) || Date.now();
+  const payloadWithTs = { ...clean, updatedAt: incomingTs };
+
   if (isOfflineNow()) {
     enqueueOfflineOp({
       key: `sub:${whId}:${subcol}:${clean.id}`,
@@ -163,16 +197,25 @@ export async function saveSubcollectionDoc(whId, subcol, docObj) {
       whId,
       subcol,
       docId: clean.id,
-      payload: clean,
-      updatedAt: clean.updatedAt || Date.now()
+      payload: payloadWithTs,
+      updatedAt: incomingTs
     });
     updateDbConnectionUI();
-    return clean;
+    return payloadWithTs;
   }
+
   try {
-    await setDoc(doc(firestore, 'warehouses', whId, subcol, clean.id), clean, { merge: true });
+    const ref = doc(firestore, 'warehouses', whId, subcol, clean.id);
+    await runTransaction(firestore, async (tx) => {
+      const snap = await tx.get(ref);
+      const existingTs = snap.exists() ? toTs(snap.data()?.updatedAt) : 0;
+      if (snap.exists() && existingTs > incomingTs) {
+        return;
+      }
+      tx.set(ref, payloadWithTs, { merge: true });
+    });
     persistCachedAppData();
-    return clean;
+    return payloadWithTs;
   } catch (err) {
     if (isNetworkLikeError(err)) {
       enqueueOfflineOp({
@@ -181,11 +224,11 @@ export async function saveSubcollectionDoc(whId, subcol, docObj) {
         whId,
         subcol,
         docId: clean.id,
-        payload: clean,
-        updatedAt: clean.updatedAt || Date.now()
+        payload: payloadWithTs,
+        updatedAt: incomingTs
       });
       handleDbConnectionFailure(err);
-      return clean;
+      return payloadWithTs;
     }
     handleDbConnectionFailure(err);
     throw err;
@@ -232,22 +275,33 @@ export async function deleteSubcollectionDoc(whId, subcol, docId) {
 
 export async function saveGlobalFieldsSchema(fields) {
   assertSignedIn();
+  const updatedAt = Date.now();
   const payload = {
     fields: (fields || []).map(stripUndefined),
-    updatedAt: Date.now()
+    updatedAt
   };
+
   if (isOfflineNow()) {
     enqueueOfflineOp({
       key: 'meta:globalFields',
       type: 'saveGlobalFields',
       payload,
-      updatedAt: payload.updatedAt
+      updatedAt
     });
     updateDbConnectionUI();
     return;
   }
+
   try {
-    await setDoc(doc(firestore, 'meta', 'globalFields'), payload, { merge: true });
+    const ref = doc(firestore, 'meta', 'globalFields');
+    await runTransaction(firestore, async (tx) => {
+      const snap = await tx.get(ref);
+      const existingTs = snap.exists() ? toTs(snap.data()?.updatedAt) : 0;
+      if (snap.exists() && existingTs > updatedAt) {
+        return;
+      }
+      tx.set(ref, payload, { merge: true });
+    });
     persistCachedAppData();
   } catch (err) {
     if (isNetworkLikeError(err)) {
@@ -255,7 +309,7 @@ export async function saveGlobalFieldsSchema(fields) {
         key: 'meta:globalFields',
         type: 'saveGlobalFields',
         payload,
-        updatedAt: payload.updatedAt
+        updatedAt
       });
       handleDbConnectionFailure(err);
       return;

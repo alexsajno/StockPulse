@@ -72,7 +72,7 @@ export let auth = null;
 export let firestore = null;
 let healthCheckTimer = null;
 const subcollectionRetryState = new Map();
-let isFlushingOfflineQueue = false;
+let activeFlushPromise = null;
 let wasEverDisconnected = false;
 
 const NETWORK_ERROR_CODES = new Set([
@@ -375,55 +375,59 @@ async function replaySingleOfflineOp(op) {
   }
 }
 
-export async function flushOfflineQueue() {
-  if (isFlushingOfflineQueue) return;
+async function runFlushOfflineQueueInternal() {
   const activeUser = auth?.currentUser || state.currentUser;
   if (!activeUser || !firestore || !navigator.onLine) return;
   if (!Array.isArray(uiState.pendingOfflineOps) || uiState.pendingOfflineOps.length === 0) return;
 
-  isFlushingOfflineQueue = true;
   const opsToReplay = [...uiState.pendingOfflineOps];
   const skippedWhIds = new Set();
   const remainingOps = [];
   let failedCount = 0;
 
-  try {
-    for (const op of opsToReplay) {
-      if (op.whId && skippedWhIds.has(op.whId) && op.type !== 'leaveWarehouse') {
-        continue;
-      }
-      try {
-        await replaySingleOfflineOp(op);
-        if (op.type === 'deleteWarehouse' && op.whId) {
-          skippedWhIds.add(op.whId);
-        }
-      } catch (err) {
-        if (!navigator.onLine || (err && NETWORK_ERROR_CODES.has(err.code))) {
-          remainingOps.push(op);
-          handleDbConnectionFailure(err);
-          break;
-        }
-        console.error('Failed to replay offline op:', op, err);
-        failedCount += 1;
-      }
+  for (const op of opsToReplay) {
+    if (op.whId && skippedWhIds.has(op.whId) && op.type !== 'leaveWarehouse') {
+      continue;
     }
-
-    const newlyQueued = uiState.pendingOfflineOps.filter(
-      existing => !opsToReplay.includes(existing)
-    );
-    uiState.pendingOfflineOps = [...remainingOps, ...newlyQueued].filter(
-      existing => !(existing.whId && skippedWhIds.has(existing.whId) && existing.type !== 'leaveWarehouse')
-    );
-    persistOfflineQueue();
-    persistCachedAppData();
-    updateDbConnectionUI();
-
-    if (failedCount > 0) {
-      showToast(formatText('offlineSyncPartialFailedMsg', { count: failedCount }), 'error');
+    try {
+      await replaySingleOfflineOp(op);
+      if (op.type === 'deleteWarehouse' && op.whId) {
+        skippedWhIds.add(op.whId);
+      }
+    } catch (err) {
+      if (!navigator.onLine || (err && NETWORK_ERROR_CODES.has(err.code))) {
+        remainingOps.push(op);
+        handleDbConnectionFailure(err);
+        break;
+      }
+      console.error('Failed to replay offline op:', op, err);
+      failedCount += 1;
     }
-  } finally {
-    isFlushingOfflineQueue = false;
   }
+
+  const newlyQueued = uiState.pendingOfflineOps.filter(
+    existing => !opsToReplay.includes(existing)
+  );
+  uiState.pendingOfflineOps = [...remainingOps, ...newlyQueued].filter(
+    existing => !(existing.whId && skippedWhIds.has(existing.whId) && existing.type !== 'leaveWarehouse')
+  );
+  persistOfflineQueue();
+  persistCachedAppData();
+  updateDbConnectionUI();
+
+  if (failedCount > 0) {
+    showToast(formatText('offlineSyncPartialFailedMsg', { count: failedCount }), 'error');
+  }
+}
+
+export async function flushOfflineQueue() {
+  if (activeFlushPromise) {
+    return activeFlushPromise;
+  }
+  activeFlushPromise = runFlushOfflineQueueInternal().finally(() => {
+    activeFlushPromise = null;
+  });
+  return activeFlushPromise;
 }
 
 export function setDbOnlineStatus(online) {
@@ -438,11 +442,8 @@ export function setDbOnlineStatus(online) {
   state.isDbOnline = next;
   updateAuthUI();
 
-  if (next) {
-    if (!prev && wasEverDisconnected) {
-      showToast(t('dbConnectionRestoredMsg'), 'success');
-    }
-    flushOfflineQueue();
+  if (next && !prev && wasEverDisconnected) {
+    showToast(t('dbConnectionRestoredMsg'), 'success');
   }
 }
 
@@ -482,14 +483,19 @@ export async function verifyServerConnection() {
   }
 }
 
+async function flushAndAttachCloudSync() {
+  if (!state.currentUser) return;
+  await flushOfflineQueue();
+  attachUserCloudSync();
+}
+
 function startConnectionHealthMonitor() {
   if (healthCheckTimer) clearInterval(healthCheckTimer);
 
   window.addEventListener('online', async () => {
     const ok = await verifyServerConnection();
     if (state.currentUser && ok) {
-      await flushOfflineQueue();
-      attachUserCloudSync();
+      await flushAndAttachCloudSync();
     }
   });
 
@@ -503,11 +509,10 @@ function startConnectionHealthMonitor() {
     } else if (state.currentUser && !state.isDbOnline) {
       verifyServerConnection().then(async (ok) => {
         if (ok) {
-          await flushOfflineQueue();
-          attachUserCloudSync();
+          await flushAndAttachCloudSync();
         }
       });
-    } else if (state.currentUser && uiState.pendingOfflineOps?.length > 0 && !isFlushingOfflineQueue) {
+    } else if (state.currentUser && uiState.pendingOfflineOps?.length > 0 && !activeFlushPromise) {
       flushOfflineQueue();
     }
   }, 5000);
@@ -549,8 +554,7 @@ export function initFirebase() {
         updateAuthUI();
         const online = await verifyServerConnection();
         if (online) {
-          await flushOfflineQueue();
-          attachUserCloudSync();
+          await flushAndAttachCloudSync();
         } else {
           state.initialDataLoaded = true;
           renderAll();

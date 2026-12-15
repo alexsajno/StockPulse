@@ -24,6 +24,11 @@ function removeStorageKey(key) {
   } catch (_) {}
 }
 
+function toOpTs(op) {
+  const n = Number(op?.updatedAt ?? op?.payload?.updatedAt ?? 0);
+  return Number.isFinite(n) ? n : 0;
+}
+
 const initialCachedData = readStorageJson(CACHED_DATA_STORAGE_KEY, null);
 const initialOfflineOps = readStorageJson(OFFLINE_QUEUE_STORAGE_KEY, []);
 
@@ -126,6 +131,7 @@ export function enqueueOfflineOp(op) {
     ...op,
     updatedAt: op.updatedAt || Date.now()
   };
+  const nextTs = toOpTs(entry);
 
   if (entry.type === 'deleteWarehouse' && entry.whId) {
     const { hadUnsyncedCreate } = pruneQueueForWarehouseDelete(entry.whId);
@@ -147,6 +153,9 @@ export function enqueueOfflineOp(op) {
     const existingIdx = uiState.pendingOfflineOps.findIndex(existing => existing.key === entry.key);
     if (existingIdx >= 0) {
       const existingOp = uiState.pendingOfflineOps[existingIdx];
+      if (toOpTs(existingOp) > nextTs) {
+        return;
+      }
       uiState.pendingOfflineOps.splice(existingIdx, 1);
       if (existingOp.type === 'saveSubdoc' && existingOp.createdOffline) {
         persistOfflineQueue();
@@ -164,6 +173,9 @@ export function enqueueOfflineOp(op) {
     const idx = uiState.pendingOfflineOps.findIndex(existing => existing.key === entry.key);
     if (idx >= 0) {
       const prev = uiState.pendingOfflineOps[idx];
+      if (toOpTs(prev) > nextTs) {
+        return;
+      }
       if (entry.type === 'saveSubdoc' && prev.type === 'saveSubdoc' && prev.createdOffline) {
         entry.createdOffline = true;
       }
