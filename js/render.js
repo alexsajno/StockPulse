@@ -132,6 +132,24 @@ function canShowGlobalFields() {
   return hasActiveWarehouse() && Boolean(state.isSchemaAdmin);
 }
 
+function syncJoinWarehouseVisibility() {
+  const isOnline = Boolean(isUserSignedIn() && state.isDbOnline && navigator.onLine);
+  ['joinWarehouseBtn', 'freshStartJoinBtn'].forEach((id) => {
+    const btn = document.getElementById(id);
+    if (!btn) return;
+    btn.classList.toggle('hidden', !isOnline);
+    btn.disabled = !isOnline;
+  });
+
+  const shareBtn = document.getElementById('shareWarehouseBtn');
+  if (shareBtn) {
+    const hasWh = Boolean(getActiveWarehouse());
+    const showShare = Boolean(hasWh && isOnline);
+    shareBtn.classList.toggle('hidden', !showShare);
+    shareBtn.disabled = !showShare;
+  }
+}
+
 function syncWarehouseHeaderButtonsVisibility() {
   const showWarehouseButtons = hasActiveWarehouse();
   const selectors = [
@@ -214,11 +232,7 @@ function syncInteractiveControlsDisabledState() {
     }
   });
 
-  const joinBtn = document.querySelector('[onclick*="openJoinWarehouseModal"]');
-  if (joinBtn) {
-    joinBtn.disabled = isSignedOut;
-  }
-
+  syncJoinWarehouseVisibility();
   syncWarehouseSelectState();
   syncWarehouseHeaderButtonsVisibility();
 
@@ -487,6 +501,8 @@ export function renderFreshStartState() {
       emptyState.classList.remove('flex');
     }
   }
+
+  syncJoinWarehouseVisibility();
 }
 
 export function renderAll() {
