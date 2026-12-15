@@ -1,49 +1,55 @@
 # StockPulse — AI Context & Architecture Specification
 
 ## 1. App Goal & Domain Model
-StockPulse is a multi-language (LTR & RTL) family and home inventory manager backed by Firebase Authentication and Cloud Firestore with real-time synchronization and JSON warehouse import/export.
+StockPulse is a multi-language (LTR & RTL) family and home inventory manager backed by Firebase Authentication and Cloud Firestore with real-time synchronization, offline operation queuing, and JSON warehouse import/export.
 
 - **Warehouse (`state.warehouses`, `state.activeWarehouseId`):** Top-level container stored in Firestore `warehouses/{whId}` with `name`, `accessKey`, `ownerUid`, `memberUids`, `memberEmails`, `cloudSynced`, and `updatedAt`. Sorted by name (`localeCompare` with `sensitivity: 'base'`). Supports create (via modal), rename (owner-only), delete (owner-only), leave (non-owner member), member removal (owner-only), and invite sharing via URL (`?join=<whId>&key=<accessKey>`) or `warehouseId::accessKey`.
 - **Inventory List (`state.lists`):** Scoped to a `warehouseId` and stored in `warehouses/{whId}/lists/{listId}` (`name`, `updatedAt`). Displayed sorted alphabetically by `name` in the sidebar and item list selector. Supports create, rename, delete, and drag-and-drop item assignment.
 - **Shelving / Location (`state.locations`, `getSortedWarehouseLocations`, `uiState.shelvingDraft`):** Scoped to a `warehouseId` and stored in `warehouses/{whId}/locations/{locId}` (`name`). Managed via draft buffer (`uiState.shelvingDraft`) with sorting (`nameAsc`, `nameDesc`, `countAsc`, `countDesc`) persisted in `sp_shelf_sort`.
 - **Item (`state.items`):** Scoped to `warehouseId` and `listId` and stored in `warehouses/{whId}/items/{itemId}`; has `name`, `description`, `quantity`, `unit` (`pcs`, `kg`, `g`, `L`, `ml`, `oz`, `lb`, `pack`, `box`, `bottle`, `can`, `jar`, `bag`, `roll`), `minQuantity`, `location`, `photo` (WebP data URL up to `MAX_PHOTO_DATA_URL_LENGTH` = `350000`), `customValues` (`Record<fieldId, value>`), and `updatedAt`.
-- **Global Custom Fields (`state.globalFields`, `meta/globalFields`, `GLOBAL_SCHEMA_ID`):** Application-level field definitions (`id`, `name`, `type`, `mandatory`) synced from Firestore `meta/globalFields` and editable only when `state.isSchemaAdmin` is `true` (determined from `meta/schemaAdmins.adminEmails`). Supported types: `text`, `number`, `date`, `datetime`, `boolean`.
+- **Global Custom Fields (`state.globalFields`, `meta/globalFields`, `GLOBAL_SCHEMA_ID`):** Application-level field definitions (`id`, `name`, `type`, `mandatory`) synced from Firestore `meta/globalFields` and editable only when `state.isSchemaAdmin` is `true` (determined from `meta/schemaAdmins.adminEmails`). Supported types: `text`, `number`, `date`, `datetime`, `boolean`. The **Fields** header button (`#manageFieldsBtn`) is shown only when a warehouse is active and `state.isSchemaAdmin` is `true`.
 
 ## 2. Separation of Concerns
 Follow strict module boundaries when proposing or writing code:
 
 1. **`index.html` (Declarative Markup & Modals):**
-  - Holds static layout, `data-i18n` / `data-i18n-placeholder` / `data-i18n-title` attributes, form controls, `#freshStartScreen`, `#dbOfflineOverlay`, modals (`#itemModal`, `#moveModal`, `#listModal`, `#shelvingModal`, `#fieldsModal`, `#warehouseModal`, `#joinWarehouseModal`, `#cloudModal`, `#lightboxModal`, `#warehouseNameModal`), and `#toastContainer`.
+  - Holds static layout, `data-i18n` / `data-i18n-placeholder` / `data-i18n-title` attributes, form controls, `#freshStartScreen`, `#dbOfflineOverlay`, modals (`#itemModal`, `#moveModal`, `#listModal`, `#shelvingModal`, `#fieldsModal`, `#warehouseModal`, `#joinWarehouseModal`, `#cloudModal`, `#lightboxModal`, `#warehouseNameModal`, `#deleteAccountModal`), and `#toastContainer`.
   - Avoid embedding complex business logic or raw dynamic HTML templates in `index.html`.
   - Ensure flex rows with dynamic/localized text use `flex-wrap` / `min-w-0` / `shrink-0` so translated labels (such as Spanish `"Añadir"`) never overflow modal bounds.
 2. **`css/styles.css` (Visual Styling, LTR/RTL & Motion):**
   - Owns base typography (`Inter`, `Heebo`), scrollbars, unified `<select>` custom chevron and `padding-inline-end: 2.25rem !important` with `html[dir="rtl"]` flip, swipe/drag classes (`.swipe-wrapper`, `.swipe-bg`, `.swipe-card`, `.dragging-item`, `.drop-target-list`), `.sync-blink` highlight animation, `.alert-pulse`, and `.modal-backdrop`.
   - Keep visual layout rules in CSS rather than scattering one-off overrides across JS or inline `<style>` tags.
 3. **`js/render.js` (View Rendering, UI Lock State & DOM Interaction):**
-  - Reads `state`, `uiState`, `t()`, `formatText()`, and `escapeHtml()` to render views (`renderAll`, `renderWarehouseSelector`, `renderSidebarLists`, `renderHeaderInfo`, `renderLocationFilterDropdown`, `renderItems`, `renderShelvingManager`, `renderCustomFieldsManager`, `populateShelvingSelect`, `renderFreshStartState`) and update connection/auth/warehouse UI (`updateDbConnectionUI`, `syncInteractiveControlsDisabledState`, `updateAuthUI`, `updateWarehouseBadgeUI`, `openModal`, `closeModal`, `toggleSidebar`, `showToast`).
+  - Reads `state`, `uiState`, `t()`, `formatText()`, and `escapeHtml()` to render views (`renderAll`, `renderWarehouseSelector`, `renderSidebarLists`, `renderHeaderInfo`, `renderLocationFilterDropdown`, `renderItems`, `renderShelvingManager`, `renderCustomFieldsManager`, `populateShelvingSelect`, `renderFreshStartState`) and update connection/auth/warehouse UI (`updateDbConnectionUI`, `syncInteractiveControlsDisabledState`, `syncWarehouseHeaderButtonsVisibility`, `updateAuthUI`, `updateWarehouseBadgeUI`, `openModal`, `closeModal`, `toggleSidebar`, `showToast`).
+  - Controls `#manageFieldsBtn` visibility via `canShowGlobalFields()` (`hasActiveWarehouse() && Boolean(state.isSchemaAdmin)`).
   - Always escape user-supplied strings with `escapeHtml(...)` when interpolating into HTML strings.
   - Always localize UI badges and labels via `t(...)` (including custom field types in `renderCustomFieldsManager`) rather than hardcoding English strings.
 4. **`js/actions.js` (Workflows, Validation & State Mutations):**
-  - Handles modal open/close/draft lifecycles, online/auth guards (`requireOnlineAndSignedIn`), input validation, state updates, Firestore persistence (`db.js`), and cloud/sync helpers (`firebase-sync.js`).
+  - Handles modal open/close/draft lifecycles, auth/online guards (`requireSignedIn`, `requireOnlineAndSignedIn`), schema-admin guards (`state.isSchemaAdmin` with `schemaAdminOnlyError` toast in `openFieldsModal` and `saveCustomFieldsChanges`), input validation, local state updates (`upsertLocalItem`, `removeLocalItem`, `upsertLocalList`, `removeLocalList`), Firestore persistence (`db.js`), and cloud/sync helpers (`firebase-sync.js`).
   - Uses draft buffers (`uiState.shelvingDraft` and `customFieldsDraft`) so edits only commit and sync when saved.
 5. **`js/i18n.js` (Localization & Directionality):**
   - Provides translations across `en`, `he` (RTL, `dir="rtl"`), `es`, `fr`, and `ru`, plus `t(key)`, `formatText(key, params)`, `getLocalizedAuthError(err, mode)`, and `applyTranslations()`.
   - Any new user-facing string, error toast, badge, or placeholder must have keys across supported languages.
 6. **`js/state.js`, `js/db.js`, `js/firebase-sync.js`, `js/config.js`, `js/app.js`:**
-  - `js/state.js`: Holds `state` and `uiState`, local mutation suppression (`markLocalMutation`), snapshot diff highlight tracking (`syncItemDiffHighlights`, `syncListDiffHighlights`, `applyActiveSyncHighlightsToDom`, `clearDiffTracking`), `uid`, `generateAccessKey`, `escapeHtml`, `getActiveWarehouse`, `isWarehouseOwner`, `buildWarehouseShareUrl`, `parseInviteInput`, URL `?join=&key=` extraction/clearing, `getSortedWarehouseLocations`, `ensureValidActiveView`, and `resetAppDataState`.
-  - `js/db.js`: Provides Firestore write/delete helpers (`saveWarehouseDoc`, `updateWarehouseFields`, `deleteWarehouseWithData`, `saveSubcollectionDoc`, `deleteSubcollectionDoc`, `saveGlobalFieldsSchema`) enforcing `assertDbReady()` (signed-in user, `firestore`, `state.isDbOnline`, `navigator.onLine`), stripping `undefined` properties, and forwarding network errors to `handleDbConnectionFailure`.
-  - `js/firebase-sync.js`: Initializes Firebase Auth and Firestore (`memoryLocalCache()`), monitors connectivity (`verifyServerConnection` against `meta/schemaAdmins`, `online`/`offline` events, 5s health check), manages `onSnapshot` listeners (`globalListeners` and `warehouseListeners`), triggers remote change highlights (`highlightParentListsForItems`), handles invite join/leave/member removal, and deletes accounts (`deleteUserAccountFromCloud`) with reauthentication support.
+  - `js/state.js`: Holds `state` and `uiState`, offline queue management (`uiState.pendingOfflineOps`, `enqueueOfflineOp`, `getOfflineQueueCount`, `pruneQueueForWarehouseDelete`, `clearOfflineQueue`), local mutation suppression (`markLocalMutation`), snapshot diff highlight tracking (`syncItemDiffHighlights`, `syncListDiffHighlights`, `applyActiveSyncHighlightsToDom`, `clearDiffTracking`), `uid`, `generateAccessKey`, `escapeHtml`, `getActiveWarehouse`, `isWarehouseOwner`, `buildWarehouseShareUrl`, `parseInviteInput`, URL `?join=&key=` extraction/clearing, `getSortedWarehouseLocations`, `ensureValidActiveView`, and `resetAppDataState`.
+  - `js/db.js`: Provides Firestore write/delete helpers (`saveWarehouseDoc`, `updateWarehouseFields`, `deleteWarehouseWithData`, `saveSubcollectionDoc`, `deleteSubcollectionDoc`, `saveGlobalFieldsSchema`), stripping `undefined` properties and queuing or forwarding network errors via `handleDbConnectionFailure`.
+  - `js/firebase-sync.js`: Initializes Firebase Auth and Firestore (`memoryLocalCache()`), monitors connectivity (`verifyServerConnection` against `meta/schemaAdmins`, `online`/`offline` events, health checks), flushes queued offline operations on reconnect, manages `onSnapshot` listeners (`globalListeners` and `warehouseListeners`), triggers remote change highlights, handles invite join/leave/member removal, and deletes accounts (`deleteUserAccountFromCloud`) with reauthentication support.
   - `js/config.js`: Holds `EMBEDDED_FIREBASE_CONFIG`, `GLOBAL_SCHEMA_ID`, and `MAX_PHOTO_DATA_URL_LENGTH`.
   - `js/app.js`: Binds global handlers onto `window`, registers `./sw.js`, sets the sidebar drag-move callback (`setMoveItemToSameListCallback`), and runs `bootstrap()`.
 
 ## 3. Validations & Invariants
-- **Online & Auth Guard:** Mutations require a signed-in `state.currentUser` and live connection (`state.isDbOnline && navigator.onLine`). When signed in and offline, `#dbOfflineOverlay` blocks workspace interaction while keeping account/language controls accessible as allowed by `syncInteractiveControlsDisabledState()`.
-- **Remote Change Highlight Suppression:** Local mutations call `markLocalMutation(id)` with a 5-second TTL (`LOCAL_MUTATION_TTL_MS = 5000`) so the originating client does not self-highlight its own changes during snapshot echo, while remote updates trigger `.sync-blink` highlights (`HIGHLIGHT_DURATION_MS = 2150`) on affected items and parent lists.
+- **Auth, Offline Queue & UI Lock Guard:**
+  - Signed-out users have workspace and sidebar controls locked (`ui-locked` via `syncInteractiveControlsDisabledState()`), while sign-in and language controls remain enabled.
+  - When signed in and offline (`!(state.isDbOnline && navigator.onLine)`), `#dbOfflineOverlay` remains hidden and the main workspace stays usable: standard inventory/warehouse mutations update local state, call `renderAll()`, and enqueue operations into `uiState.pendingOfflineOps` (with coalescing per entity key and cleanup on delete via `pruneQueueForWarehouseDelete`), while destructive account actions (`signOutFirebase`, `deleteCurrentAccount`) are disabled until online.
+- **Remote Change Highlight Suppression:**
+  - Local mutations call `markLocalMutation(id)` with a 5-second TTL (`LOCAL_MUTATION_TTL_MS = 5000`) so the originating client does not self-highlight its own changes during snapshot echo, while remote updates trigger `.sync-blink` highlights (`HIGHLIGHT_DURATION_MS = 2150`) on affected items and parent lists.
 - **Warehouse & Member Rules:**
   - Warehouse creation and renaming check for trimmed, case-insensitive name duplicates among `state.warehouses`.
   - Only the warehouse owner (`isWarehouseOwner(wh)`) can rename, regenerate the access key, delete the warehouse, remove members, or overwrite an existing warehouse on import. Non-owners can leave a shared warehouse (`leaveSharedWarehouse`).
-- **Custom Field Names & Schema Sync:**
-  - Trim whitespace (`name.trim()`). Ignore empty input on quick-add (`if (!name) return;`), and block empty names on save with `emptyFieldNameError` toast.
+- **Global Custom Fields Access & Schema Sync:**
+  - `#manageFieldsBtn` is displayed only when `hasActiveWarehouse() && Boolean(state.isSchemaAdmin)`.
+  - `openFieldsModal()` requires a signed-in user, an active warehouse, and `state.isSchemaAdmin === true`; if `state.isSchemaAdmin` is false, it blocks access and shows `showToast(t('schemaAdminOnlyError'), 'error')`.
+  - Trim field names (`name.trim()`), ignore empty input on quick-add (`if (!name) return;`), and block empty names on save with `emptyFieldNameError` toast.
   - Enforce **case-insensitive uniqueness** (`name.trim().toLowerCase()`) both when adding to `customFieldsDraft` and when validating before saving `saveCustomFieldsChanges()`. On duplicate, show `duplicateFieldError` toast (`error`) and focus/select `#newFieldName`.
   - Strip temporary draft flags (`isDraftNew`) before persisting `nextFields` to `meta/globalFields`.
   - On `saveCustomFieldsChanges()`, remove deleted field IDs from item `customValues`, default new `boolean` fields to `false` on items, and show `mandatoryFieldBackfillNotice` when a new non-boolean mandatory field is added while items exist.
@@ -62,7 +68,7 @@ Follow strict module boundaries when proposing or writing code:
 
 ### `css/styles.css`
 ```css
-- {
+* {
   box-sizing: border-box;
   -webkit-tap-highlight-color: transparent;
 }
@@ -168,4 +174,3 @@ html[dir="rtl"] select {
   background-color: rgba(15, 23, 42, 0.55);
   backdrop-filter: blur(3px);
 }
-```
