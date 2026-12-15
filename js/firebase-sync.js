@@ -307,7 +307,8 @@ async function replaySingleOfflineOp(op) {
 
 export async function flushOfflineQueue() {
   if (isFlushingOfflineQueue) return;
-  if (!state.currentUser || !firestore || !state.isDbOnline || !navigator.onLine) return;
+  const activeUser = auth?.currentUser || state.currentUser;
+  if (!activeUser || !firestore || !navigator.onLine) return;
   if (!Array.isArray(uiState.pendingOfflineOps) || uiState.pendingOfflineOps.length === 0) return;
 
   isFlushingOfflineQueue = true;
@@ -436,6 +437,8 @@ function startConnectionHealthMonitor() {
           attachUserCloudSync();
         }
       });
+    } else if (state.currentUser && uiState.pendingOfflineOps?.length > 0 && !isFlushingOfflineQueue) {
+      flushOfflineQueue();
     }
   }, 5000);
 }
@@ -450,16 +453,24 @@ export function initFirebase() {
       wasEverDisconnected = true;
     }
 
+    // Show cached local data immediately on boot/reopen while auth & sync initialize
+    if ((state.warehouses?.length > 0) || (uiState.pendingOfflineOps?.length > 0)) {
+      renderAll();
+    }
+
     startConnectionHealthMonitor();
 
     onAuthStateChanged(auth, async (user) => {
+      const hadAuthInitialized = state.authInitialized;
       const previousUserId = state.currentUser?.uid || null;
       const nextUserId = user?.uid || null;
 
       if (previousUserId !== nextUserId) {
         state.initialDataLoaded = false;
-        state.warehousesLoaded = false;
-        clearActiveWarehouseSelection();
+        if (nextUserId) {
+          state.warehousesLoaded = false;
+          clearActiveWarehouseSelection();
+        }
       }
 
       state.currentUser = user;
@@ -483,11 +494,21 @@ export function initFirebase() {
         }
       } else {
         detachAllCloudListeners();
-        resetAppDataState({ clearActiveWarehouse: true });
-        state.isDbOnline = false;
-        state.dbConnectionChecked = true;
-        state.initialDataLoaded = true;
-        renderAll();
+        const hasCachedData = (state.warehouses?.length > 0) || (uiState.pendingOfflineOps?.length > 0);
+        // On cold start before auth finishes restoring, keep cached data visible rather than wiping it
+        if (!hadAuthInitialized && hasCachedData) {
+          resetAppDataState({ clearActiveWarehouse: false, preserveCache: true });
+          state.isDbOnline = false;
+          state.dbConnectionChecked = true;
+          state.initialDataLoaded = true;
+          renderAll();
+        } else {
+          resetAppDataState({ clearActiveWarehouse: true, preserveCache: false });
+          state.isDbOnline = false;
+          state.dbConnectionChecked = true;
+          state.initialDataLoaded = true;
+          renderAll();
+        }
       }
     });
   } catch (err) {
@@ -572,7 +593,7 @@ export async function signOutFirebase() {
     return;
   }
   detachAllCloudListeners();
-  resetAppDataState({ clearActiveWarehouse: true });
+  resetAppDataState({ clearActiveWarehouse: true, preserveCache: false });
   state.currentUser = null;
   state.isDbOnline = false;
   state.dbConnectionChecked = true;
@@ -1318,7 +1339,7 @@ export async function deleteUserAccountFromCloud(password = '') {
     clearOfflineQueue();
     detachAllCloudListeners();
     await deleteUser(user);
-    resetAppDataState({ clearActiveWarehouse: true });
+    resetAppDataState({ clearActiveWarehouse: true, preserveCache: false });
     state.currentUser = null;
     state.isDbOnline = false;
     state.dbConnectionChecked = true;

@@ -9,7 +9,8 @@ import {
   isWarehouseOwner,
   buildWarehouseShareUrl,
   ensureValidActiveView,
-  markLocalMutation
+  markLocalMutation,
+  persistCachedAppData
 } from './state.js';
 import { t, formatText, setCurrentLang, applyTranslations } from './i18n.js';
 import {
@@ -78,10 +79,12 @@ function upsertLocalItem(itemObj) {
   } else {
     state.items.push({ ...itemObj });
   }
+  persistCachedAppData();
 }
 
 function removeLocalItem(itemId) {
   state.items = state.items.filter(i => i.id !== itemId);
+  persistCachedAppData();
 }
 
 function upsertLocalList(listObj) {
@@ -91,11 +94,13 @@ function upsertLocalList(listObj) {
   } else {
     state.lists.push({ ...listObj });
   }
+  persistCachedAppData();
 }
 
 function removeLocalList(whId, listId) {
   state.lists = state.lists.filter(l => !(l.id === listId && l.warehouseId === whId));
   state.items = state.items.filter(i => !(i.warehouseId === whId && i.listId === listId));
+  persistCachedAppData();
 }
 
 function syncWarehouseSubcollectionsIfOnline() {
@@ -432,6 +437,7 @@ export async function submitWarehouseNameForm(event) {
           localStorage.removeItem('sp_active_wh');
         }
       }
+      persistCachedAppData();
       ensureValidActiveView();
       syncWarehouseSubcollectionsIfOnline();
       renderAll();
@@ -493,6 +499,7 @@ export async function submitWarehouseNameForm(event) {
       state.warehousesLoaded = true;
       state.activeWarehouseId = whId;
       localStorage.setItem('sp_active_wh', whId);
+      persistCachedAppData();
       syncWarehouseSubcollectionsIfOnline();
       renderAll();
 
@@ -536,6 +543,7 @@ export async function submitWarehouseNameForm(event) {
     await updateWarehouseFields(wh.id, { name: trimmedName, updatedAt });
     wh.name = trimmedName;
     wh.updatedAt = updatedAt;
+    persistCachedAppData();
     renderAll();
     closeModal('warehouseNameModal');
     showToast(t('warehouseRenamedMsg'), 'success');
@@ -584,6 +592,7 @@ export async function regenerateWarehouseKey() {
     await updateWarehouseFields(wh.id, { accessKey: nextKey, updatedAt });
     wh.accessKey = nextKey;
     wh.updatedAt = updatedAt;
+    persistCachedAppData();
     const urlInput = document.getElementById('whShareLinkInput');
     const codeInput = document.getElementById('whAccessKeyInput');
     if (urlInput) urlInput.value = buildWarehouseShareUrl(wh.id, nextKey);
@@ -683,6 +692,7 @@ export async function triggerJoinFromModal() {
   await submitJoinWarehouse(async (joinedWhId) => {
     state.activeWarehouseId = joinedWhId;
     localStorage.setItem('sp_active_wh', joinedWhId);
+    persistCachedAppData();
     syncWarehouseSubcollectionsIfOnline();
     renderAll();
   });
@@ -1182,6 +1192,7 @@ export async function confirmMoveItem() {
       syncWarehouseSubcollectionsIfOnline();
     }
 
+    persistCachedAppData();
     closeModal('moveModal');
     renderAll();
     showToast(t('itemMovedMsg'), 'success');
@@ -1418,6 +1429,7 @@ export async function saveShelvingChanges() {
         );
       }
     }
+    persistCachedAppData();
     if (isOfflineNow()) {
       renderAll();
     }
@@ -1563,6 +1575,8 @@ export async function saveCustomFieldsChanges() {
         upsertLocalItem(updatedItem);
       }
     }
+
+    persistCachedAppData();
 
     if (newlyAddedFields.some(f => f.mandatory && f.type !== 'boolean') && state.items.length > 0) {
       const firstMandatory = newlyAddedFields.find(f => f.mandatory && f.type !== 'boolean');
@@ -1806,6 +1820,7 @@ function processImportedJsonFile(file) {
         state.warehousesLoaded = true;
       }
 
+      persistCachedAppData();
       state.activeWarehouseId = targetWhId;
       localStorage.setItem('sp_active_wh', targetWhId);
       syncWarehouseSubcollectionsIfOnline();

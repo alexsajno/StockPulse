@@ -8,7 +8,7 @@ import {
   writeBatch
 } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js";
 
-import { state, enqueueOfflineOp } from './state.js';
+import { state, enqueueOfflineOp, persistCachedAppData } from './state.js';
 import { firestore, handleDbConnectionFailure } from './firebase-sync.js';
 import { updateDbConnectionUI } from './render.js';
 
@@ -57,6 +57,7 @@ export async function saveWarehouseDoc(wh) {
   }
   try {
     await setDoc(doc(firestore, 'warehouses', clean.id), clean, { merge: true });
+    persistCachedAppData();
     return clean;
   } catch (err) {
     if (isNetworkLikeError(err)) {
@@ -91,6 +92,7 @@ export async function updateWarehouseFields(whId, fields) {
   }
   try {
     await updateDoc(doc(firestore, 'warehouses', whId), clean);
+    persistCachedAppData();
   } catch (err) {
     if (isNetworkLikeError(err)) {
       enqueueOfflineOp({
@@ -131,6 +133,7 @@ export async function deleteWarehouseWithData(whId) {
       }
     }
     await deleteDoc(doc(firestore, 'warehouses', whId));
+    persistCachedAppData();
   } catch (err) {
     if (isNetworkLikeError(err)) {
       enqueueOfflineOp({
@@ -168,6 +171,7 @@ export async function saveSubcollectionDoc(whId, subcol, docObj) {
   }
   try {
     await setDoc(doc(firestore, 'warehouses', whId, subcol, clean.id), clean, { merge: true });
+    persistCachedAppData();
     return clean;
   } catch (err) {
     if (isNetworkLikeError(err)) {
@@ -207,6 +211,7 @@ export async function deleteSubcollectionDoc(whId, subcol, docId) {
   }
   try {
     await deleteDoc(doc(firestore, 'warehouses', whId, subcol, docId));
+    persistCachedAppData();
   } catch (err) {
     if (isNetworkLikeError(err)) {
       enqueueOfflineOp({
@@ -243,6 +248,7 @@ export async function saveGlobalFieldsSchema(fields) {
   }
   try {
     await setDoc(doc(firestore, 'meta', 'globalFields'), payload, { merge: true });
+    persistCachedAppData();
   } catch (err) {
     if (isNetworkLikeError(err)) {
       enqueueOfflineOp({

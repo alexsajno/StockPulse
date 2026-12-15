@@ -134,10 +134,12 @@ export function enqueueOfflineOp(op) {
     }
     if (hadUnsyncedCreate) {
       persistOfflineQueue();
+      persistCachedAppData();
       return;
     }
     uiState.pendingOfflineOps.push(entry);
     persistOfflineQueue();
+    persistCachedAppData();
     return;
   }
 
@@ -148,11 +150,13 @@ export function enqueueOfflineOp(op) {
       uiState.pendingOfflineOps.splice(existingIdx, 1);
       if (existingOp.type === 'saveSubdoc' && existingOp.createdOffline) {
         persistOfflineQueue();
+        persistCachedAppData();
         return;
       }
     }
     uiState.pendingOfflineOps.push(entry);
     persistOfflineQueue();
+    persistCachedAppData();
     return;
   }
 
@@ -467,22 +471,26 @@ export function ensureValidActiveView() {
   }
 }
 
-export function resetAppDataState({ clearActiveWarehouse = false } = {}) {
+export function resetAppDataState({ clearActiveWarehouse = false, preserveCache = false } = {}) {
   clearDiffTracking();
-  clearOfflineQueue();
-  clearPersistedCachedAppData();
+  if (!preserveCache) {
+    clearOfflineQueue();
+    clearPersistedCachedAppData();
+  }
   uiState.warehouseSubListeners.clear();
   uiState.hydratedWarehouseIds.clear();
-  state.warehouses = [];
-  state.lists = [];
-  state.items = [];
-  state.locations = [];
-  state.globalFields = [];
+  if (!preserveCache) {
+    state.warehouses = [];
+    state.lists = [];
+    state.items = [];
+    state.locations = [];
+    state.globalFields = [];
+    state.warehousesLoaded = false;
+  }
   state.isSchemaAdmin = false;
-  state.warehousesLoaded = false;
   state.initialDataLoaded = false;
   state.activeView = 'all';
-  if (clearActiveWarehouse) {
+  if (clearActiveWarehouse && !preserveCache) {
     clearActiveWarehouseSelection();
   }
 }
