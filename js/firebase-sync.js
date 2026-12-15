@@ -15,7 +15,8 @@ import {
 } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js";
 import {
   initializeFirestore,
-  memoryLocalCache,
+  persistentLocalCache,
+  persistentMultipleTabManager,
   doc,
   setDoc,
   deleteDoc,
@@ -89,7 +90,9 @@ function ensureAuthReady() {
   auth = getAuth(firebaseApp);
   if (!firestore) {
     firestore = initializeFirestore(firebaseApp, {
-      localCache: memoryLocalCache()
+      localCache: persistentLocalCache({
+        tabManager: persistentMultipleTabManager()
+      })
     });
   }
   return Boolean(auth);
@@ -338,6 +341,8 @@ export async function flushOfflineQueue() {
     uiState.pendingOfflineOps = [...remainingOps, ...newlyQueued].filter(
       existing => !(existing.whId && skippedWhIds.has(existing.whId) && existing.type !== 'leaveWarehouse')
     );
+    persistOfflineQueue();
+    persistCachedAppData();
     updateDbConnectionUI();
 
     if (failedCount > 0) {

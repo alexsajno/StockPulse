@@ -1,9 +1,38 @@
+const OFFLINE_QUEUE_STORAGE_KEY = 'sp_pending_offline_ops_v1';
+const CACHED_DATA_STORAGE_KEY = 'sp_cached_data_v1';
+
+function readStorageJson(key, fallback) {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return fallback;
+    const parsed = JSON.parse(raw);
+    return parsed ?? fallback;
+  } catch (_) {
+    return fallback;
+  }
+}
+
+function writeStorageJson(key, value) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch (_) {}
+}
+
+function removeStorageKey(key) {
+  try {
+    localStorage.removeItem(key);
+  } catch (_) {}
+}
+
+const initialCachedData = readStorageJson(CACHED_DATA_STORAGE_KEY, null);
+const initialOfflineOps = readStorageJson(OFFLINE_QUEUE_STORAGE_KEY, []);
+
 export const state = {
-  warehouses: [],
-  lists: [],
-  items: [],
-  locations: [],
-  globalFields: [], // Application-level [{ id, name, type, mandatory }]
+  warehouses: Array.isArray(initialCachedData?.warehouses) ? initialCachedData.warehouses : [],
+  lists: Array.isArray(initialCachedData?.lists) ? initialCachedData.lists : [],
+  items: Array.isArray(initialCachedData?.items) ? initialCachedData.items : [],
+  locations: Array.isArray(initialCachedData?.locations) ? initialCachedData.locations : [],
+  globalFields: Array.isArray(initialCachedData?.globalFields) ? initialCachedData.globalFields : [], // Application-level [{ id, name, type, mandatory }]
   shelfSortDir: localStorage.getItem('sp_shelf_sort') || 'nameAsc',
   activeWarehouseId: localStorage.getItem('sp_active_wh') || null,
   activeView: 'all', // 'all' | 'alerts' | listId
@@ -12,7 +41,7 @@ export const state = {
   dbConnectionChecked: false,
   isDbOnline: false,
   isSchemaAdmin: false,
-  warehousesLoaded: false,
+  warehousesLoaded: Boolean(Array.isArray(initialCachedData?.warehouses) && initialCachedData.warehouses.length > 0),
   initialDataLoaded: false,
   pendingJoinInvite: null, // { warehouseId, accessKey } parsed from URL ?join=&key=
   globalListeners: [],
@@ -35,11 +64,30 @@ export const uiState = {
   recentLocalMutations: new Map(), // Map<id, expiresAtMs>
   warehouseSubListeners: new Map(), // Map<whId, Array<() => void>>
   hydratedWarehouseIds: new Set(), // Set<whId> hydrated on login / fetch
-  pendingOfflineOps: [] // Array<{ key, type, whId, subcol?, docId?, payload?, fields?, memberUid?, memberEmail?, userUid?, userEmail?, accessKey?, createdOffline?, updatedAt }>
+  pendingOfflineOps: Array.isArray(initialOfflineOps) ? initialOfflineOps : [] // Array<{ key, type, whId, subcol?, docId?, payload?, fields?, memberUid?, memberEmail?, userUid?, userEmail?, accessKey?, createdOffline?, updatedAt }>
 };
 
 const HIGHLIGHT_DURATION_MS = 2150;
 const LOCAL_MUTATION_TTL_MS = 5000;
+
+export function persistOfflineQueue() {
+  writeStorageJson(OFFLINE_QUEUE_STORAGE_KEY, Array.isArray(uiState.pendingOfflineOps) ? uiState.pendingOfflineOps : []);
+}
+
+export function persistCachedAppData() {
+  writeStorageJson(CACHED_DATA_STORAGE_KEY, {
+    warehouses: state.warehouses || [],
+    lists: state.lists || [],
+    items: state.items || [],
+    locations: state.locations || [],
+    globalFields: state.globalFields || [],
+    updatedAt: Date.now()
+  });
+}
+
+export function clearPersistedCachedAppData() {
+  removeStorageKey(CACHED_DATA_STORAGE_KEY);
+}
 
 export function clearActiveWarehouseSelection() {
   state.activeWarehouseId = null;
@@ -66,6 +114,7 @@ export function pruneQueueForWarehouseDelete(whId) {
     return false;
   });
 
+  persistOfflineQueue();
   return { hadUnsyncedCreate };
 }
 
@@ -84,9 +133,11 @@ export function enqueueOfflineOp(op) {
       uiState.pendingOfflineOps = uiState.pendingOfflineOps.filter(existing => existing.key !== entry.key);
     }
     if (hadUnsyncedCreate) {
+      persistOfflineQueue();
       return;
     }
     uiState.pendingOfflineOps.push(entry);
+    persistOfflineQueue();
     return;
   }
 
@@ -96,10 +147,12 @@ export function enqueueOfflineOp(op) {
       const existingOp = uiState.pendingOfflineOps[existingIdx];
       uiState.pendingOfflineOps.splice(existingIdx, 1);
       if (existingOp.type === 'saveSubdoc' && existingOp.createdOffline) {
+        persistOfflineQueue();
         return;
       }
     }
     uiState.pendingOfflineOps.push(entry);
+    persistOfflineQueue();
     return;
   }
 
@@ -114,10 +167,13 @@ export function enqueueOfflineOp(op) {
     }
   }
   uiState.pendingOfflineOps.push(entry);
+  persistOfflineQueue();
+  persistCachedAppData();
 }
 
 export function clearOfflineQueue() {
   uiState.pendingOfflineOps = [];
+  persistOfflineQueue();
 }
 
 export function markLocalMutation(id) {
@@ -414,6 +470,7 @@ export function ensureValidActiveView() {
 export function resetAppDataState({ clearActiveWarehouse = false } = {}) {
   clearDiffTracking();
   clearOfflineQueue();
+  clearPersistedCachedAppData();
   uiState.warehouseSubListeners.clear();
   uiState.hydratedWarehouseIds.clear();
   state.warehouses = [];
