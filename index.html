@@ -7,7 +7,7 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>StockPulse — Family & Home Inventory Manager</title>
+  <title data-i18n="appTitle">StockPulse — Inventory Manager</title>
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" href="./icons/icon.svg" type="image/svg+xml" />
   <script src="https://cdn.tailwindcss.com"></script>
@@ -65,7 +65,7 @@
           <h1 class="font-bold text-base tracking-tight text-white leading-tight truncate">StockPulse</h1>
           <p id="cloudStatusMini" class="text-[11px] text-slate-400 flex items-center gap-1.5 mt-0.5 truncate">
             <span id="cloudDot" class="w-2 h-2 rounded-full bg-rose-500 inline-block shrink-0"></span>
-            <span id="cloudStatusLabel" class="truncate font-medium text-rose-300">Offline</span>
+            <span id="cloudStatusLabel" class="truncate font-medium text-rose-300" data-i18n="dbOfflineLabel">Offline</span>
           </p>
         </div>
       </div>
@@ -84,7 +84,7 @@
       <div class="p-3.5 bg-slate-800/60 border-b border-slate-800 space-y-2.5">
         <div class="flex items-center justify-between">
           <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400" data-i18n="activeWarehouse">Active Warehouse</span>
-          <span id="warehouseSyncBadge" class="hidden text-[10px] px-1.5 py-0.5 rounded bg-slate-700 text-slate-300 font-medium">Owner</span>
+          <span id="warehouseSyncBadge" class="hidden text-[10px] px-1.5 py-0.5 rounded bg-slate-700 text-slate-300 font-medium" data-i18n="ownerBadge">Owner</span>
         </div>
         <div>
           <select id="warehouseSelect" autocomplete="off" onchange="switchWarehouse(this.value)" class="w-full bg-slate-900 border border-slate-700 text-white text-sm rounded-lg ps-3 pe-9 py-1.5 focus:outline-none focus:border-brand-500 truncate"></select>
@@ -97,8 +97,8 @@
           <button type="button" id="renameWarehouseBtn" onclick="renameCurrentWarehousePrompt()" data-i18n-title="renameWarehouseTooltip" title="Rename Warehouse" aria-label="Rename Warehouse" class="w-9 h-8 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 rounded-lg flex items-center justify-center shrink-0 transition">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg>
           </button>
-          <span id="deleteWarehouseWrapper" title="Delete Warehouse" class="inline-flex shrink-0">
-            <button type="button" id="deleteWarehouseBtn" onclick="deleteCurrentWarehouse()" aria-label="Delete Warehouse" class="w-9 h-8 bg-slate-800 hover:bg-rose-900/50 border border-slate-700 hover:border-rose-700 text-rose-400 rounded-lg flex items-center justify-center transition">
+          <span id="deleteWarehouseWrapper" data-i18n-title="deleteWarehouseBtn" title="Delete Warehouse" class="inline-flex shrink-0">
+            <button type="button" id="deleteWarehouseBtn" onclick="deleteCurrentWarehouse()" data-i18n-aria-label="deleteWarehouseBtn" aria-label="Delete Warehouse" class="w-9 h-8 bg-slate-800 hover:bg-rose-900/50 border border-slate-700 hover:border-rose-700 text-rose-400 rounded-lg flex items-center justify-center transition">
               <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
             </button>
           </span>
@@ -195,7 +195,7 @@
           <span class="font-bold text-sm text-slate-900 truncate">StockPulse</span>
         </div>
         <div class="flex items-center gap-2 shrink-0">
-          <select id="signedOutLangSelect" onchange="changeLanguage(this.value)" aria-label="Language" class="bg-slate-50 border border-slate-200 text-slate-700 text-xs font-semibold rounded-xl px-2.5 py-1.5 focus:outline-none focus:border-brand-500">
+          <select id="signedOutLangSelect" onchange="changeLanguage(this.value)" data-i18n-aria-label="languageLabel" aria-label="Language" class="bg-slate-50 border border-slate-200 text-slate-700 text-xs font-semibold rounded-xl px-2.5 py-1.5 focus:outline-none focus:border-brand-500">
             <option value="en">English</option>
             <option value="es">Español</option>
             <option value="fr">Français</option>
@@ -211,12 +211,12 @@
     <header id="appHeader" class="hidden sticky top-0 z-20 bg-white/95 backdrop-blur border-b border-slate-200 px-4 py-3 relative">
       <div class="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-3">
         <div class="flex items-center gap-3 min-w-0">
-          <button id="mobileMenuBtn" type="button" onclick="toggleSidebar(true)" class="md:hidden p-2 rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-100 shrink-0" aria-label="Open menu">
+          <button id="mobileMenuBtn" type="button" onclick="toggleSidebar(true)" class="md:hidden p-2 rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-100 shrink-0" data-i18n-aria-label="openMenuTooltip" aria-label="Open menu">
             <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/></svg>
           </button>
           <div id="headerTitleGroup" class="min-w-0">
             <div class="flex items-center gap-2">
-              <h2 id="viewWarehouseTitle" class="text-xl sm:text-2xl font-bold text-slate-900 truncate">Warehouse</h2>
+              <h2 id="viewWarehouseTitle" class="text-xl sm:text-2xl font-bold text-slate-900 truncate" data-i18n="activeWarehouse">Warehouse</h2>
             </div>
             <p id="viewListSubtitle" class="text-sm font-normal text-slate-600 truncate"></p>
           </div>
@@ -272,7 +272,7 @@
             <svg class="w-4 h-4 text-amber-600 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
             <span id="environmentBannerText"></span>
           </div>
-          <button type="button" onclick="document.getElementById('environmentBanner').classList.add('hidden')" class="text-amber-700 hover:text-amber-950 font-semibold underline">Dismiss</button>
+          <button type="button" onclick="document.getElementById('environmentBanner').classList.add('hidden')" class="text-amber-700 hover:text-amber-950 font-semibold underline" data-i18n="dismissBtn">Dismiss</button>
         </div>
       </div>
 
@@ -356,8 +356,8 @@
   <div id="itemModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 modal-backdrop">
     <div class="bg-white rounded-2xl shadow-2xl max-w-lg w-full max-h-[92vh] flex flex-col overflow-hidden">
       <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
-        <h3 id="itemModalTitle" class="text-base font-bold text-slate-900">Add Item</h3>
-        <button type="button" onclick="closeModal('itemModal')" aria-label="Close" class="modal-close-btn text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition">×</button>
+        <h3 id="itemModalTitle" class="text-base font-bold text-slate-900" data-i18n="addItem">Add Item</h3>
+        <button type="button" onclick="closeModal('itemModal')" data-i18n-aria-label="closeBtn" aria-label="Close" class="modal-close-btn text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition">×</button>
       </div>
 
       <form id="itemForm" onsubmit="saveItemForm(event)" class="p-5 overflow-y-auto space-y-4">
@@ -418,11 +418,12 @@
           <label class="block text-xs font-semibold text-slate-700 mb-1.5" data-i18n="fieldPhoto">Photo</label>
           <div class="flex items-start gap-3.5">
             <div id="itemPhotoPreviewBox" class="hidden relative w-28 h-24 rounded-xl overflow-hidden border border-slate-200 bg-slate-100 shrink-0 shadow-xs">
-              <img id="itemPhotoPreview" src="" alt="Preview" data-i18n-title="photoPreviewAlt" class="w-full h-full object-cover cursor-zoom-in" onclick="const id = document.getElementById('itemId')?.value; if (id && typeof openLightbox === 'function') openLightbox(id);" />
+              <img id="itemPhotoPreview" src="" alt="Preview" data-i18n-alt="photoPreviewAlt" data-i18n-title="photoPreviewAlt" class="w-full h-full object-cover cursor-zoom-in" onclick="const id = document.getElementById('itemId')?.value; if (id && typeof openLightbox === 'function') openLightbox(id);" />
               <button
                 type="button"
                 onclick="clearItemPhoto()"
                 data-i18n-title="removePhoto"
+                data-i18n-aria-label="removePhoto"
                 aria-label="Remove Photo"
                 class="absolute top-1 end-1 w-6 h-6 rounded-full bg-slate-900/75 hover:bg-slate-900 text-white text-xs font-bold flex items-center justify-center transition"
               >×</button>
@@ -461,8 +462,8 @@
   <div id="moveModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 modal-backdrop">
     <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full p-5 space-y-4">
       <div class="flex items-start justify-between gap-2">
-        <h3 id="moveModalTitle" class="text-base font-bold text-slate-900 leading-snug">Move Item From List to List</h3>
-        <button type="button" onclick="closeModal('moveModal')" aria-label="Close" class="modal-close-btn text-slate-400 hover:text-slate-700 hover:bg-slate-100 shrink-0 transition">×</button>
+        <h3 id="moveModalTitle" class="text-base font-bold text-slate-900 leading-snug" data-i18n="moveItemModalTitle">Move Item From List to List</h3>
+        <button type="button" onclick="closeModal('moveModal')" data-i18n-aria-label="closeBtn" aria-label="Close" class="modal-close-btn text-slate-400 hover:text-slate-700 hover:bg-slate-100 shrink-0 transition">×</button>
       </div>
       <p id="moveItemName" class="text-sm font-semibold text-slate-700"></p>
 
@@ -494,8 +495,8 @@
   <div id="listModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 modal-backdrop">
     <div class="bg-white rounded-2xl shadow-2xl max-w-sm w-full p-5 space-y-4">
       <div class="flex items-center justify-between">
-        <h3 id="listModalTitle" class="text-base font-bold text-slate-900">New Inventory List</h3>
-        <button type="button" onclick="closeModal('listModal')" aria-label="Close" class="modal-close-btn text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition">×</button>
+        <h3 id="listModalTitle" class="text-base font-bold text-slate-900" data-i18n="addList">New Inventory List</h3>
+        <button type="button" onclick="closeModal('listModal')" data-i18n-aria-label="closeBtn" aria-label="Close" class="modal-close-btn text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition">×</button>
       </div>
       <input type="hidden" id="editListId" />
       <div>
@@ -514,7 +515,7 @@
     <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full max-h-[88vh] flex flex-col overflow-hidden">
       <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
         <h3 class="text-base font-bold text-slate-900" data-i18n="manageShelvingTitle">Manage Shelving</h3>
-        <button type="button" onclick="cancelShelvingChanges()" aria-label="Close" class="modal-close-btn text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition">×</button>
+        <button type="button" onclick="cancelShelvingChanges()" data-i18n-aria-label="closeBtn" aria-label="Close" class="modal-close-btn text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition">×</button>
       </div>
 
       <div class="p-5 overflow-y-auto space-y-4">
@@ -524,7 +525,7 @@
         </div>
 
         <div class="flex items-center justify-end">
-          <select id="shelfSortSelect" onchange="onShelfSortChanged(this.value)" aria-label="Sort shelves" class="bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5 text-xs font-semibold text-slate-700 focus:outline-none focus:border-brand-500">
+          <select id="shelfSortSelect" onchange="onShelfSortChanged(this.value)" data-i18n-aria-label="sortShelvesTooltip" aria-label="Sort shelves" class="bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5 text-xs font-semibold text-slate-700 focus:outline-none focus:border-brand-500">
             <option value="nameAsc" selected data-i18n="sortAlphaAsc">Name: A–Z</option>
             <option value="nameDesc" data-i18n="sortAlphaDesc">Name: Z–A</option>
             <option value="countAsc" data-i18n="sortCountAsc">Count: Low–High</option>
@@ -547,7 +548,7 @@
     <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full max-h-[88vh] flex flex-col overflow-hidden">
       <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
         <h3 class="text-base font-bold text-slate-900" data-i18n="manageFieldsTitle">Global Custom Item Fields</h3>
-        <button type="button" onclick="cancelCustomFieldsChanges()" aria-label="Close" class="modal-close-btn text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition">×</button>
+        <button type="button" onclick="cancelCustomFieldsChanges()" data-i18n-aria-label="closeBtn" aria-label="Close" class="modal-close-btn text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition">×</button>
       </div>
 
       <div class="p-5 overflow-y-auto space-y-4">
@@ -584,7 +585,7 @@
     <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full max-h-[90vh] flex flex-col overflow-hidden">
       <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
         <h3 class="text-base font-bold text-slate-900" data-i18n="shareWarehouseTitle">Share Warehouse</h3>
-        <button type="button" onclick="closeModal('warehouseModal')" aria-label="Close" class="modal-close-btn text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition">×</button>
+        <button type="button" onclick="closeModal('warehouseModal')" data-i18n-aria-label="closeBtn" aria-label="Close" class="modal-close-btn text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition">×</button>
       </div>
       <div class="p-5 overflow-y-auto space-y-4">
         <div class="p-3.5 rounded-xl bg-indigo-50 border border-indigo-100 space-y-2.5">
@@ -626,7 +627,7 @@
     <div class="bg-white rounded-2xl shadow-2xl max-w-sm w-full p-5 space-y-4">
       <div class="flex items-center justify-between">
         <h3 class="text-base font-bold text-slate-900" data-i18n="joinWarehouseTitle">Join Shared Warehouse</h3>
-        <button type="button" onclick="closeModal('joinWarehouseModal')" aria-label="Close" class="modal-close-btn text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition">×</button>
+        <button type="button" onclick="closeModal('joinWarehouseModal')" data-i18n-aria-label="closeBtn" aria-label="Close" class="modal-close-btn text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition">×</button>
       </div>
       <p class="text-xs text-slate-600" data-i18n="joinWarehouseDesc">Paste a shareable warehouse link or Invite Code (warehouseId::accessKey). No approval is needed once signed in.</p>
       <div>
@@ -645,7 +646,7 @@
     <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full max-h-[92vh] flex flex-col overflow-hidden">
       <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
         <h3 class="text-base font-bold text-slate-900" data-i18n="loginBtn">Login</h3>
-        <button type="button" onclick="closeModal('cloudModal')" aria-label="Close" class="modal-close-btn text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition">×</button>
+        <button type="button" onclick="closeModal('cloudModal')" data-i18n-aria-label="closeBtn" aria-label="Close" class="modal-close-btn text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition">×</button>
       </div>
 
       <div class="p-5 overflow-y-auto space-y-4">
@@ -693,10 +694,10 @@
   <!-- 9. Photo Lightbox Modal -->
   <div id="lightboxModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-950/85" onclick="closeModal('lightboxModal')">
     <div class="max-w-2xl w-full flex flex-col items-center gap-3" onclick="event.stopPropagation()">
-      <img id="lightboxImg" src="" alt="Full item photo" class="max-h-[80vh] rounded-2xl shadow-2xl object-contain bg-slate-900" />
+      <img id="lightboxImg" src="" alt="Full item photo" data-i18n-alt="fullPhotoAlt" class="max-h-[80vh] rounded-2xl shadow-2xl object-contain bg-slate-900" />
       <div class="flex items-center gap-4 text-white">
         <span id="lightboxCaption" class="text-sm font-semibold"></span>
-        <button type="button" onclick="closeModal('lightboxModal')" class="px-3 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-xs font-semibold">Close</button>
+        <button type="button" onclick="closeModal('lightboxModal')" class="px-3 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-xs font-semibold" data-i18n="closeBtn">Close</button>
       </div>
     </div>
   </div>
@@ -705,8 +706,8 @@
   <div id="warehouseNameModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 modal-backdrop">
     <div class="bg-white rounded-2xl shadow-2xl max-w-sm w-full p-5 space-y-4">
       <div class="flex items-center justify-between">
-        <h3 id="warehouseNameModalTitle" class="text-base font-bold text-slate-900">New Warehouse Name</h3>
-        <button type="button" onclick="closeModal('warehouseNameModal')" aria-label="Close" class="modal-close-btn text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition">×</button>
+        <h3 id="warehouseNameModalTitle" class="text-base font-bold text-slate-900" data-i18n="newWarehouseTitle">New Warehouse Name</h3>
+        <button type="button" onclick="closeModal('warehouseNameModal')" data-i18n-aria-label="closeBtn" aria-label="Close" class="modal-close-btn text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition">×</button>
       </div>
       <form id="warehouseNameForm" onsubmit="submitWarehouseNameForm(event)" class="space-y-4">
         <div>
@@ -729,7 +730,7 @@
     <div class="bg-white rounded-2xl shadow-2xl max-w-sm w-full p-5 space-y-4">
       <div class="flex items-center justify-between">
         <h3 id="deleteAccountModalTitle" class="text-base font-bold text-slate-900" data-i18n="deleteAccountTitle">Delete Account</h3>
-        <button type="button" onclick="closeModal('deleteAccountModal')" aria-label="Close" class="modal-close-btn text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition">×</button>
+        <button type="button" onclick="closeModal('deleteAccountModal')" data-i18n-aria-label="closeBtn" aria-label="Close" class="modal-close-btn text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition">×</button>
       </div>
       <form id="deleteAccountForm" onsubmit="submitDeleteAccountForm(event)" class="space-y-4">
         <div class="space-y-2.5">

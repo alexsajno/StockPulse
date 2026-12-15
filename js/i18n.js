@@ -1,5 +1,6 @@
 export const I18N = {
   en: {
+    appTitle: "StockPulse — Inventory Manager",
     activeWarehouse: "Active Warehouse",
     deleteWarehouseDisabledTooltip: "Cannot delete the last remaining warehouse",
     deleteWarehouseNotOwnerTooltip: "Only the warehouse owner can delete this warehouse",
@@ -98,6 +99,7 @@ export const I18N = {
     authenticatedUsersLabel: "Authenticated users",
     envLocalFileWarning: "<strong>Opened as local file:</strong> ES modules and Google Sign-In require hosting over <code>https://</code> (such as GitHub Pages or static web hosting).",
     envSandboxWarning: "<strong>Sandbox preview detected:</strong> Google Sign-In blocks temporary preview domains. Host on GitHub Pages or a static host for Google Login, or test right now with <strong>Email & Password</strong>.",
+    dismissBtn: "Dismiss",
     firebaseInitWarningMsg: "Database init warning: {error}",
     signedInGoogleMsg: "Signed in with Google!",
     unauthorizedDomainError: "Domain \"{domain}\" is not authorized for this database. Host on GitHub Pages/a static host or use Email & Password sign-in.",
@@ -132,6 +134,7 @@ export const I18N = {
     warehouseImportedAddedMsg: "Added warehouse \"{warehouse}\" from import!",
     importFailedError: "Import failed: {error}",
     menuBtn: "Menu",
+    openMenuTooltip: "Open menu",
     languageLabel: "Language",
     shareAppUrl: "Share",
     manageShelving: "Shelving",
@@ -198,6 +201,7 @@ export const I18N = {
     removePhoto: "Remove Photo",
     photoHint: "Choose an existing image or take a photo with your camera.",
     photoPreviewAlt: "Item photo preview",
+    fullPhotoAlt: "Full item photo",
     cancelBtn: "Cancel",
     saveBtn: "Save",
     removeBtn: "Remove",
@@ -209,6 +213,7 @@ export const I18N = {
     listNamePlaceholder: "e.g., Freezer, Garage, Pharmacy",
     newShelfPlaceholder: "Add new shelf (e.g., Pantry - Top)",
     manageShelvingTitle: "Manage Shelving",
+    sortShelvesTooltip: "Sort shelves",
     noShelvingEmptyMsg: "No shelf presets yet. Add one above.",
     itemsOnShelfTooltip: "Items on this shelf",
     moveItemsFirstTooltip: "Move items to another shelf first",
@@ -276,6 +281,7 @@ export const I18N = {
     loadingApp: "Loading StockPulse..."
   },
   he: {
+    appTitle: "StockPulse — ניהול מלאי",
     activeWarehouse: "מחסן פעיל",
     deleteWarehouseDisabledTooltip: "לא ניתן למחוק את המחסן האחרון שנותר",
     deleteWarehouseNotOwnerTooltip: "רק בעל המחסן יכול למחוק מחסן זה",
@@ -374,6 +380,7 @@ export const I18N = {
     authenticatedUsersLabel: "משתמשים מאומתים",
     envLocalFileWarning: "<strong>נפתח כקובץ מקומי:</strong> מודולי ES והתחברות עם Google דורשים אירוח מעל <code>https://</code> (כגון GitHub Pages או אירוח אתרים סטטי).",
     envSandboxWarning: "<strong>זוהתה תצוגה מקדימה בארגז חול:</strong> התחברות עם Google חוסמת דומיינים זמניים. יש לארח ב-GitHub Pages או באירוח סטטי להתחברות עם Google, או לבדוק כעת באמצעות <strong>אימייל וסיסמה</strong>.",
+    dismissBtn: "סגור",
     firebaseInitWarningMsg: "אזהרת אתחול מסד הנתונים: {error}",
     signedInGoogleMsg: "התחברת באמצעות Google!",
     unauthorizedDomainError: "הדומיין \"{domain}\" אינו מורשה עבור מסד הנתונים. יש לארח ב-GitHub Pages או באירוח סטטי או להתחבר באמצעות אימייל וסיסמה.",
@@ -408,6 +415,7 @@ export const I18N = {
     warehouseImportedAddedMsg: "המחסן \"{warehouse}\" נוסף מהייבוא!",
     importFailedError: "הייבוא נכשל: {error}",
     menuBtn: "תפריט",
+    openMenuTooltip: "פתח תפריט",
     languageLabel: "שפה",
     shareAppUrl: "שיתוף",
     manageShelving: "מדפים",
@@ -474,6 +482,7 @@ export const I18N = {
     removePhoto: "הסר תמונה",
     photoHint: "בחר תמונה קיימת או צלם תמונה באמצעות המצלמה.",
     photoPreviewAlt: "תצוגה מקדימה של תמונת הפריט",
+    fullPhotoAlt: "תמונת פריט מלאה",
     cancelBtn: "ביטול",
     saveBtn: "שמור",
     removeBtn: "הסר",
@@ -485,6 +494,7 @@ export const I18N = {
     listNamePlaceholder: "למשל: מקפיא, מחסן, תרופות",
     newShelfPlaceholder: "הוסף מדף חדש (למשל: מזווה - עליון)",
     manageShelvingTitle: "ניהול מדפים",
+    sortShelvesTooltip: "מיון מדפים",
     noShelvingEmptyMsg: "אין עדיין מדפים מוגדרים. הוסף מדף למעלה.",
     itemsOnShelfTooltip: "פריטים במדף זה",
     moveItemsFirstTooltip: "יש להעביר תחילה את הפריטים למדף אחר",
@@ -552,6 +562,7 @@ export const I18N = {
     loadingApp: "טוען את StockPulse..."
   },
   es: {
+    appTitle: "StockPulse — Gestor de inventario",
     activeWarehouse: "Almacén activo",
     deleteWarehouseDisabledTooltip: "No se puede eliminar el último almacén restante",
     deleteWarehouseNotOwnerTooltip: "Solo el propietario del almacén puede eliminarlo",
@@ -650,6 +661,7 @@ export const I18N = {
     authenticatedUsersLabel: "Usuarios autenticados",
     envLocalFileWarning: "<strong>Abierto como archivo local:</strong> Los módulos ES y el inicio con Google requieren alojamiento <code>https://</code> (como GitHub Pages o alojamiento web estático).",
     envSandboxWarning: "<strong>Vista previa en sandbox detectada:</strong> Google Sign-In bloquea dominios temporales. Usa GitHub Pages o un alojamiento estático para Google, o prueba ahora con <strong>Correo y contraseña</strong>.",
+    dismissBtn: "Descartar",
     firebaseInitWarningMsg: "Aviso de inicialización de la base de datos: {error}",
     signedInGoogleMsg: "¡Sesión iniciada con Google!",
     unauthorizedDomainError: "El dominio \"{domain}\" no está autorizado en la base de datos. Aloja en GitHub Pages o un alojamiento estático o usa Correo y contraseña.",
@@ -684,6 +696,7 @@ export const I18N = {
     warehouseImportedAddedMsg: "¡Almacén \"{warehouse}\" añadido desde la importación!",
     importFailedError: "Error al importar: {error}",
     menuBtn: "Menú",
+    openMenuTooltip: "Abrir menú",
     languageLabel: "Idioma",
     shareAppUrl: "Compartir",
     manageShelving: "Estantes",
@@ -750,6 +763,7 @@ export const I18N = {
     removePhoto: "Quitar foto",
     photoHint: "Elige una imagen existente o toma una foto con tu cámara.",
     photoPreviewAlt: "Vista previa de la foto del artículo",
+    fullPhotoAlt: "Foto completa del artículo",
     cancelBtn: "Cancelar",
     saveBtn: "Guardar",
     removeBtn: "Quitar",
@@ -761,6 +775,7 @@ export const I18N = {
     listNamePlaceholder: "ej., Congelador, Garaje, Farmacia",
     newShelfPlaceholder: "Nuevo estante (ej., Despensa - Arriba)",
     manageShelvingTitle: "Gestionar estantes",
+    sortShelvesTooltip: "Ordenar estantes",
     noShelvingEmptyMsg: "Aún no hay estantes. Añade uno arriba.",
     itemsOnShelfTooltip: "Artículos en este estante",
     moveItemsFirstTooltip: "Mueve primero los artículos a otro estante",
@@ -828,6 +843,7 @@ export const I18N = {
     loadingApp: "Cargando StockPulse..."
   },
   fr: {
+    appTitle: "StockPulse — Gestionnaire d'inventaire",
     activeWarehouse: "Entrepôt actif",
     deleteWarehouseDisabledTooltip: "Impossible de supprimer le dernier entrepôt restant",
     deleteWarehouseNotOwnerTooltip: "Seul le propriétaire de l'entrepôt peut le supprimer",
@@ -926,6 +942,7 @@ export const I18N = {
     authenticatedUsersLabel: "Utilisateurs authentifiés",
     envLocalFileWarning: "<strong>Ouvert comme fichier local :</strong> Les modules ES et Google Sign-In nécessitent un hébergement <code>https://</code> (GitHub Pages ou hébergement web statique).",
     envSandboxWarning: "<strong>Aperçu sandbox détecté :</strong> Google Sign-In bloque les domaines temporaires. Hébergez sur GitHub Pages ou un hébergement statique pour Google, ou testez avec <strong>E-mail et mot de passe</strong>.",
+    dismissBtn: "Ignorer",
     firebaseInitWarningMsg: "Avertissement d'initialisation de la base de données : {error}",
     signedInGoogleMsg: "Connecté avec Google !",
     unauthorizedDomainError: "Le domaine « {domain} » n'est pas autorisé pour la base de données. Hébergez sur GitHub Pages ou un hébergement statique ou utilisez E-mail et mot de passe.",
@@ -960,6 +977,7 @@ export const I18N = {
     warehouseImportedAddedMsg: "Entrepôt « {warehouse} » ajouté depuis l'importation !",
     importFailedError: "Échec de l'importation : {error}",
     menuBtn: "Menu",
+    openMenuTooltip: "Ouvrir le menu",
     languageLabel: "Langue",
     shareAppUrl: "Partager",
     manageShelving: "Étagères",
@@ -1026,6 +1044,7 @@ export const I18N = {
     removePhoto: "Supprimer la photo",
     photoHint: "Choisissez une image existante ou prenez une photo avec votre appareil photo.",
     photoPreviewAlt: "Aperçu de la photo de l'article",
+    fullPhotoAlt: "Photo complète de l'article",
     cancelBtn: "Annuler",
     saveBtn: "Enregistrer",
     removeBtn: "Retirer",
@@ -1037,6 +1056,7 @@ export const I18N = {
     listNamePlaceholder: "ex. : Congélateur, Garage, Pharmacie",
     newShelfPlaceholder: "Nouvelle étagère (ex. : Garde-manger - Haut)",
     manageShelvingTitle: "Gérer les étagères",
+    sortShelvesTooltip: "Trier les étagères",
     noShelvingEmptyMsg: "Aucune étagère pour l'instant. Ajoutez-en une ci-dessus.",
     itemsOnShelfTooltip: "Articles sur cette étagère",
     moveItemsFirstTooltip: "Déplacez d'abord les articles vers une autre étagère",
@@ -1104,6 +1124,7 @@ export const I18N = {
     loadingApp: "Chargement de StockPulse..."
   },
   ru: {
+    appTitle: "StockPulse — Управление складом",
     activeWarehouse: "Активный склад",
     deleteWarehouseDisabledTooltip: "Нельзя удалить последний оставшийся склад",
     deleteWarehouseNotOwnerTooltip: "Только владелец склада может удалить этот склад",
@@ -1202,9 +1223,10 @@ export const I18N = {
     authenticatedUsersLabel: "Авторизованные пользователи",
     envLocalFileWarning: "<strong>Открыто как локальный файл:</strong> ES-модули и вход через Google требуют хостинг по <code>https://</code> (например, GitHub Pages или статический хостинг).",
     envSandboxWarning: "<strong>Обнаружен предпросмотр песочницы:</strong> Вход через Google блокирует временные домены. Разместите на GitHub Pages или статическом хостинге, либо войдите через <strong>Email и пароль</strong>.",
+    dismissBtn: "Скрыть",
     firebaseInitWarningMsg: "Предупреждение инициализации базы данных: {error}",
     signedInGoogleMsg: "Выполнен вход через Google!",
-    unauthorizedDomainError: "Домен «{domain}» не авторизован в базе de данных. Разместите на GitHub Pages или статическом хостинге либо используйте вход по Email и паролю.",
+    unauthorizedDomainError: "Домен «{domain}» не авторизован в базе данных. Разместите на GitHub Pages или статическом хостинге либо используйте вход по Email и паролю.",
     invalidEmailOrPassError: "Введите корректный email и пароль (минимум 6 символов).",
     accountCreatedSignedInMsg: "Аккаунт создан и выполнен вход!",
     signedInMsg: "Вход выполнен!",
@@ -1236,6 +1258,7 @@ export const I18N = {
     warehouseImportedAddedMsg: "Склад «{warehouse}» добавлен из импорта!",
     importFailedError: "Ошибка импорта: {error}",
     menuBtn: "Меню",
+    openMenuTooltip: "Открыть меню",
     languageLabel: "Язык",
     shareAppUrl: "Поделиться",
     manageShelving: "Полки",
@@ -1302,6 +1325,7 @@ export const I18N = {
     removePhoto: "Удалить фото",
     photoHint: "Выберите готовое фото или снимите новое на камеру.",
     photoPreviewAlt: "Предпросмотр фото товара",
+    fullPhotoAlt: "Полное фото товара",
     cancelBtn: "Отмена",
     saveBtn: "Сохранить",
     removeBtn: "Удалить",
@@ -1313,6 +1337,7 @@ export const I18N = {
     listNamePlaceholder: "напр., Морозилка, Гараж, Аптечка",
     newShelfPlaceholder: "Новая полка (напр., Кладовая - Верх)",
     manageShelvingTitle: "Управление полками",
+    sortShelvesTooltip: "Сортировать полки",
     noShelvingEmptyMsg: "Полок пока нет. Добавьте первую выше.",
     itemsOnShelfTooltip: "Товаров на этой полке",
     moveItemsFirstTooltip: "Сначала переместите товары на другую полку",
@@ -1435,6 +1460,7 @@ export function applyTranslations() {
   const html = document.documentElement;
   html.lang = currentLang;
   html.dir = currentLang === 'he' ? 'rtl' : 'ltr';
+  document.title = t('appTitle');
 
   document.querySelectorAll('[data-i18n]').forEach(el => {
     const key = el.getAttribute('data-i18n');
@@ -1443,6 +1469,14 @@ export function applyTranslations() {
   document.querySelectorAll('[data-i18n-placeholder]').forEach(el => {
     const key = el.getAttribute('data-i18n-placeholder');
     if (key) el.placeholder = t(key);
+  });
+  document.querySelectorAll('[data-i18n-alt]').forEach(el => {
+    const key = el.getAttribute('data-i18n-alt');
+    if (key) el.alt = t(key);
+  });
+  document.querySelectorAll('[data-i18n-aria-label]').forEach(el => {
+    const key = el.getAttribute('data-i18n-aria-label');
+    if (key) el.setAttribute('aria-label', t(key));
   });
   document.querySelectorAll('[data-i18n-title]').forEach(el => {
     const key = el.getAttribute('data-i18n-title');
@@ -1456,4 +1490,6 @@ export function applyTranslations() {
 
   const langMenuSelect = document.getElementById('langMenuSelect');
   if (langMenuSelect) langMenuSelect.value = currentLang;
+  const signedOutLangSelect = document.getElementById('signedOutLangSelect');
+  if (signedOutLangSelect) signedOutLangSelect.value = currentLang;
 }
