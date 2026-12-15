@@ -41,6 +41,13 @@ export const uiState = {
 const HIGHLIGHT_DURATION_MS = 2150;
 const LOCAL_MUTATION_TTL_MS = 5000;
 
+export function clearActiveWarehouseSelection() {
+  state.activeWarehouseId = null;
+  try {
+    localStorage.removeItem('sp_active_wh');
+  } catch (_) {}
+}
+
 export function getOfflineQueueCount() {
   return Array.isArray(uiState.pendingOfflineOps) ? uiState.pendingOfflineOps.length : 0;
 }
@@ -302,12 +309,22 @@ export function escapeHtml(str) {
 }
 
 export function getActiveWarehouse() {
-  if (!state.warehouses.length) return null;
+  if (!Array.isArray(state.warehouses) || !state.warehouses.length) return null;
+  if (!state.activeWarehouseId) {
+    const first = state.warehouses[0];
+    state.activeWarehouseId = first.id;
+    try {
+      localStorage.setItem('sp_active_wh', first.id);
+    } catch (_) {}
+    return first;
+  }
   const matched = state.warehouses.find(w => w.id === state.activeWarehouseId);
   const active = matched || state.warehouses[0];
   if (active && state.activeWarehouseId !== active.id) {
     state.activeWarehouseId = active.id;
-    localStorage.setItem('sp_active_wh', active.id);
+    try {
+      localStorage.setItem('sp_active_wh', active.id);
+    } catch (_) {}
   }
   return active;
 }
@@ -394,7 +411,7 @@ export function ensureValidActiveView() {
   }
 }
 
-export function resetAppDataState() {
+export function resetAppDataState({ clearActiveWarehouse = false } = {}) {
   clearDiffTracking();
   clearOfflineQueue();
   uiState.warehouseSubListeners.clear();
@@ -408,4 +425,7 @@ export function resetAppDataState() {
   state.warehousesLoaded = false;
   state.initialDataLoaded = false;
   state.activeView = 'all';
+  if (clearActiveWarehouse) {
+    clearActiveWarehouseSelection();
+  }
 }

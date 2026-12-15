@@ -37,6 +37,7 @@ import {
   state,
   uiState,
   getActiveWarehouse,
+  clearActiveWarehouseSelection,
   ensureValidActiveView,
   resetAppDataState,
   extractJoinParamsFromCurrentUrl,
@@ -446,6 +447,7 @@ export function initFirebase() {
       if (previousUserId !== nextUserId) {
         state.initialDataLoaded = false;
         state.warehousesLoaded = false;
+        clearActiveWarehouseSelection();
       }
 
       state.currentUser = user;
@@ -469,7 +471,7 @@ export function initFirebase() {
         }
       } else {
         detachAllCloudListeners();
-        resetAppDataState();
+        resetAppDataState({ clearActiveWarehouse: true });
         state.isDbOnline = false;
         state.dbConnectionChecked = true;
         state.initialDataLoaded = true;
@@ -558,7 +560,7 @@ export async function signOutFirebase() {
     return;
   }
   detachAllCloudListeners();
-  resetAppDataState();
+  resetAppDataState({ clearActiveWarehouse: true });
   state.currentUser = null;
   state.isDbOnline = false;
   state.dbConnectionChecked = true;
@@ -816,8 +818,7 @@ export function attachUserCloudSync() {
 
       if (state.warehouses.length === 0 && pendingKeys.size === 0) {
         clearTimeout(bootFallbackTimer);
-        state.activeWarehouseId = null;
-        localStorage.removeItem('sp_active_wh');
+        clearActiveWarehouseSelection();
         detachWarehouseListeners();
         state.lists = [];
         state.items = [];
@@ -1294,7 +1295,7 @@ export async function deleteUserAccountFromCloud(password = '') {
     clearOfflineQueue();
     detachAllCloudListeners();
     await deleteUser(user);
-    resetAppDataState();
+    resetAppDataState({ clearActiveWarehouse: true });
     state.currentUser = null;
     state.isDbOnline = false;
     state.dbConnectionChecked = true;

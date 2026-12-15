@@ -526,12 +526,22 @@ export function renderWarehouseSelector() {
   if (!sel) return;
 
   const warehouses = Array.isArray(state.warehouses) ? state.warehouses : [];
-  sel.innerHTML = warehouses.map(w =>
-    `<option value="${escapeHtml(w.id)}" ${w.id === state.activeWarehouseId ? 'selected' : ''}>${escapeHtml(w.name)}</option>`
-  ).join('');
-
   const wh = getActiveWarehouse();
   const hasWh = Boolean(wh && warehouses.length > 0);
+
+  sel.innerHTML = warehouses.map(w =>
+    `<option value="${escapeHtml(w.id)}">${escapeHtml(w.name)}</option>`
+  ).join('');
+
+  if (hasWh) {
+    sel.value = wh.id;
+    if (sel.value !== wh.id && warehouses[0]) {
+      sel.selectedIndex = 0;
+    }
+  } else {
+    sel.value = '';
+  }
+  
   sel.disabled = !hasWh;
   sel.classList.toggle('opacity-50', !hasWh);
   sel.classList.toggle('cursor-not-allowed', !hasWh);
