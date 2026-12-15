@@ -13,6 +13,7 @@ export const state = {
   isDbOnline: false,
   isSchemaAdmin: false,
   warehousesLoaded: false,
+  initialDataLoaded: false,
   pendingJoinInvite: null, // { warehouseId, accessKey } parsed from URL ?join=&key=
   globalListeners: [],
   warehouseListeners: []
@@ -405,5 +406,6 @@ export function resetAppDataState() {
   state.globalFields = [];
   state.isSchemaAdmin = false;
   state.warehousesLoaded = false;
+  state.initialDataLoaded = false;
   state.activeView = 'all';
 }

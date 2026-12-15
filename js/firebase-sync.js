@@ -78,6 +78,7 @@ const NETWORK_ERROR_CODES = new Set([
 ]);
 
 const RETRY_DELAYS_MS = [400, 800, 1500, 2500];
+const INITIAL_BOOT_TIMEOUT_MS = 4000;
 
 function ensureAuthReady() {
   if (auth) return true;
@@ -105,6 +106,12 @@ function clearAuthInputs({ includeEmail = false } = {}) {
 function renderWithHighlights() {
   renderAll();
   requestAnimationFrame(() => applyActiveSyncHighlightsToDom());
+}
+
+function markInitialDataLoaded() {
+  state.initialDataLoaded = true;
+  ensureValidActiveView();
+  renderWithHighlights();
 }
 
 function cleanupRemovedWarehouseMaps(validIdsSet) {
@@ -356,6 +363,9 @@ export function setDbOnlineStatus(online) {
 }
 
 export function handleDbConnectionFailure(err) {
+  if (!state.initialDataLoaded) {
+    state.initialDataLoaded = true;
+  }
   if (!navigator.onLine || (err && NETWORK_ERROR_CODES.has(err.code))) {
     setDbOnlineStatus(false);
   } else {
@@ -430,6 +440,14 @@ export function initFirebase() {
     startConnectionHealthMonitor();
 
     onAuthStateChanged(auth, async (user) => {
+      const previousUserId = state.currentUser?.uid || null;
+      const nextUserId = user?.uid || null;
+
+      if (previousUserId !== nextUserId) {
+        state.initialDataLoaded = false;
+        state.warehousesLoaded = false;
+      }
+
       state.currentUser = user;
       state.authInitialized = true;
 
@@ -439,6 +457,9 @@ export function initFirebase() {
         if (online) {
           await flushOfflineQueue();
           attachUserCloudSync();
+        } else {
+          state.initialDataLoaded = true;
+          renderAll();
         }
         if (state.pendingJoinInvite) {
           const pending = state.pendingJoinInvite;
@@ -451,12 +472,14 @@ export function initFirebase() {
         resetAppDataState();
         state.isDbOnline = false;
         state.dbConnectionChecked = true;
+        state.initialDataLoaded = true;
         renderAll();
       }
     });
   } catch (err) {
     console.error('Firebase init error:', err);
     state.authInitialized = true;
+    state.initialDataLoaded = true;
     setDbOnlineStatus(false);
     renderAll();
     showToast(formatText('firebaseInitWarningMsg', { error: err.message }), 'error');
@@ -539,6 +562,7 @@ export async function signOutFirebase() {
   state.currentUser = null;
   state.isDbOnline = false;
   state.dbConnectionChecked = true;
+  state.initialDataLoaded = true;
   clearAuthInputs({ includeEmail: true });
   closeModal('cloudModal');
   renderAll();
@@ -595,8 +619,11 @@ function getPendingOpKeysSet() {
   return new Set((uiState.pendingOfflineOps || []).map(op => op.key).filter(Boolean));
 }
 
-async function hydrateAllWarehousesData(userUid, userEmailLower, warehouses) {
-  if (!firestore || !state.currentUser || !navigator.onLine) return;
+async function hydrateActiveWarehouseData(userUid, userEmailLower, activeWh) {
+  if (!firestore || !state.currentUser || !navigator.onLine) {
+    markInitialDataLoaded();
+    return;
+  }
 
   try {
     const [adminsSnap, fieldsSnap] = await Promise.all([
@@ -618,57 +645,50 @@ async function hydrateAllWarehousesData(userUid, userEmailLower, warehouses) {
     }
   } catch (_) {}
 
-  const validWhIds = new Set(warehouses.map(w => w.id));
-  await Promise.all(
-    warehouses.map(async (wh) => {
-      const whId = wh.id;
-      if (!auth?.currentUser || auth.currentUser.uid !== userUid || !validWhIds.has(whId)) return;
+  if (activeWh && auth?.currentUser?.uid === userUid) {
+    const whId = activeWh.id;
+    try {
+      const [listsSnap, itemsSnap, locsSnap] = await Promise.all([
+        getDocs(collection(firestore, 'warehouses', whId, 'lists')).catch(() => null),
+        getDocs(collection(firestore, 'warehouses', whId, 'items')).catch(() => null),
+        getDocs(collection(firestore, 'warehouses', whId, 'locations')).catch(() => null)
+      ]);
 
-      try {
-        const [listsSnap, itemsSnap, locsSnap] = await Promise.all([
-          getDocs(collection(firestore, 'warehouses', whId, 'lists')),
-          getDocs(collection(firestore, 'warehouses', whId, 'items')),
-          getDocs(collection(firestore, 'warehouses', whId, 'locations'))
-        ]);
-
-        if (!auth?.currentUser || auth.currentUser.uid !== userUid) return;
-
-        const remoteLists = listsSnap.docs.map(d => ({ id: d.id, ...d.data(), warehouseId: whId }));
-        const remoteItems = itemsSnap.docs.map(d => ({ id: d.id, ...d.data(), warehouseId: whId }));
-        const remoteLocs = locsSnap.docs.map(d => ({ id: d.id, ...d.data(), warehouseId: whId }));
-
-        const nextWhLists = mergePendingSubdocs(whId, 'lists', remoteLists);
-        const nextWhItems = mergePendingSubdocs(whId, 'items', remoteItems);
-        const nextWhLocs = mergePendingSubdocs(whId, 'locations', remoteLocs);
-
-        state.lists = [
-          ...state.lists.filter(l => l.warehouseId !== whId),
-          ...nextWhLists
-        ];
-        state.items = [
-          ...state.items.filter(i => i.warehouseId !== whId),
-          ...nextWhItems
-        ];
-        state.locations = [
-          ...state.locations.filter(loc => loc.warehouseId !== whId),
-          ...nextWhLocs
-        ];
-
+      if (auth?.currentUser?.uid === userUid) {
+        if (listsSnap) {
+          const remoteLists = listsSnap.docs.map(d => ({ id: d.id, ...d.data(), warehouseId: whId }));
+          state.lists = [
+            ...state.lists.filter(l => l.warehouseId !== whId),
+            ...mergePendingSubdocs(whId, 'lists', remoteLists)
+          ];
+        }
+        if (itemsSnap) {
+          const remoteItems = itemsSnap.docs.map(d => ({ id: d.id, ...d.data(), warehouseId: whId }));
+          state.items = [
+            ...state.items.filter(i => i.warehouseId !== whId),
+            ...mergePendingSubdocs(whId, 'items', remoteItems)
+          ];
+        }
+        if (locsSnap) {
+          const remoteLocs = locsSnap.docs.map(d => ({ id: d.id, ...d.data(), warehouseId: whId }));
+          state.locations = [
+            ...state.locations.filter(loc => loc.warehouseId !== whId),
+            ...mergePendingSubdocs(whId, 'locations', remoteLocs)
+          ];
+        }
         uiState.hydratedWarehouseIds.add(whId);
-      } catch (err) {
-        console.warn(`Initial hydration warning for warehouse ${whId}:`, err);
       }
-    })
-  );
+    } catch (err) {
+      console.warn(`Initial hydration warning for warehouse ${whId}:`, err);
+    }
+  }
 
-  ensureValidActiveView();
-  renderWithHighlights();
+  markInitialDataLoaded();
 }
 
 function syncAllWarehouseSubcollections(whIds, forceReattach = false) {
   const targetIds = new Set(Array.isArray(whIds) ? whIds : []);
 
-  // Detach listeners and purge data for removed warehouses
   for (const existingWhId of Array.from(uiState.warehouseSubListeners.keys())) {
     if (!targetIds.has(existingWhId)) {
       detachWarehouseListeners(existingWhId);
@@ -687,6 +707,7 @@ function syncAllWarehouseSubcollections(whIds, forceReattach = false) {
 export function attachUserCloudSync() {
   detachAllCloudListeners();
   if (!state.currentUser || !firestore) {
+    markInitialDataLoaded();
     setDbOnlineStatus(false);
     return;
   }
@@ -694,6 +715,13 @@ export function attachUserCloudSync() {
   const user = state.currentUser;
   const userEmailLower = (user.email || '').trim().toLowerCase();
   let initialHydrationStarted = false;
+
+  const bootFallbackTimer = setTimeout(() => {
+    if (!state.initialDataLoaded) {
+      console.warn('Initial data load timed out — showing workspace.');
+      markInitialDataLoaded();
+    }
+  }, INITIAL_BOOT_TIMEOUT_MS);
 
   const unsubAdmins = onSnapshot(
     doc(firestore, 'meta', 'schemaAdmins'),
@@ -705,7 +733,9 @@ export function attachUserCloudSync() {
       } else {
         state.isSchemaAdmin = false;
       }
-      renderWithHighlights();
+      if (state.initialDataLoaded) {
+        renderWithHighlights();
+      }
     },
     (err) => {
       console.warn('schemaAdmins snapshot error:', err);
@@ -720,8 +750,10 @@ export function attachUserCloudSync() {
       setDbOnlineStatus(true);
       if (getPendingOpKeysSet().has('meta:globalFields')) return;
       state.globalFields = snap.exists() ? (snap.data().fields || []) : [];
-      renderItems();
-      requestAnimationFrame(() => applyActiveSyncHighlightsToDom());
+      if (state.initialDataLoaded) {
+        renderItems();
+        requestAnimationFrame(() => applyActiveSyncHighlightsToDom());
+      }
     },
     (err) => {
       console.warn('globalFields snapshot error:', err);
@@ -783,34 +815,44 @@ export function attachUserCloudSync() {
       state.locations = state.locations.filter(loc => validWhIds.has(loc.warehouseId));
 
       if (state.warehouses.length === 0 && pendingKeys.size === 0) {
+        clearTimeout(bootFallbackTimer);
         state.activeWarehouseId = null;
         localStorage.removeItem('sp_active_wh');
         detachWarehouseListeners();
         state.lists = [];
         state.items = [];
         state.locations = [];
-        renderAll();
+        markInitialDataLoaded();
         return;
       }
 
-      getActiveWarehouse();
+      const activeWh = getActiveWarehouse();
       syncAllWarehouseSubcollections(Array.from(validWhIds));
 
       if (!initialHydrationStarted) {
         initialHydrationStarted = true;
-        await hydrateAllWarehousesData(user.uid, userEmailLower, state.warehouses);
+        try {
+          await hydrateActiveWarehouseData(user.uid, userEmailLower, activeWh);
+        } finally {
+          clearTimeout(bootFallbackTimer);
+          if (!state.initialDataLoaded) {
+            markInitialDataLoaded();
+          }
+        }
       } else {
+        clearTimeout(bootFallbackTimer);
         ensureValidActiveView();
         renderWithHighlights();
       }
     },
     (err) => {
+      clearTimeout(bootFallbackTimer);
       console.error('Warehouses query snapshot error:', err);
       handleDbConnectionFailure(err);
     }
   );
 
-  state.globalListeners.push(unsubAdmins, unsubGlobalFields, unsubWarehouses);
+  state.globalListeners.push(() => clearTimeout(bootFallbackTimer), unsubAdmins, unsubGlobalFields, unsubWarehouses);
 }
 
 function mergePendingSubdocs(whId, subcol, remoteDocs) {
@@ -848,11 +890,12 @@ export function attachWarehouseSubcollections(whId, isRetry = false) {
         ...nextWhLists
       ];
       syncListDiffHighlights(nextWhLists, whId, () => {
-        if (state.activeWarehouseId === whId) {
+        if (state.activeWarehouseId === whId && state.initialDataLoaded) {
           renderSidebarLists();
           requestAnimationFrame(() => applyActiveSyncHighlightsToDom());
         }
       });
+      if (!state.initialDataLoaded) return;
       if (state.activeWarehouseId === whId) {
         ensureValidActiveView();
         renderWithHighlights();
@@ -880,11 +923,12 @@ export function attachWarehouseSubcollections(whId, isRetry = false) {
         ...nextWhItems
       ];
       syncItemDiffHighlights(nextWhItems, whId, () => {
-        if (state.activeWarehouseId === whId) {
+        if (state.activeWarehouseId === whId && state.initialDataLoaded) {
           renderItems();
           requestAnimationFrame(() => applyActiveSyncHighlightsToDom());
         }
       });
+      if (!state.initialDataLoaded) return;
       if (state.activeWarehouseId === whId) {
         highlightParentListsForItems(prevWhItems, nextWhItems);
         renderWithHighlights();
@@ -910,7 +954,7 @@ export function attachWarehouseSubcollections(whId, isRetry = false) {
         ...state.locations.filter(l => l.warehouseId !== whId),
         ...nextWhLocs
       ];
-      if (state.activeWarehouseId === whId) {
+      if (state.initialDataLoaded && state.activeWarehouseId === whId) {
         renderWithHighlights();
       }
     },
@@ -1254,6 +1298,7 @@ export async function deleteUserAccountFromCloud(password = '') {
     state.currentUser = null;
     state.isDbOnline = false;
     state.dbConnectionChecked = true;
+    state.initialDataLoaded = true;
     updateAuthUI();
     renderAll();
     return { ok: true };

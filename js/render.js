@@ -66,8 +66,12 @@ function formatItemUnit(unit) {
 }
 
 function isBootSettled() {
+  if (!state.authInitialized) return false;
+  if (!state.currentUser) {
+    return Boolean(state.dbConnectionChecked || !navigator.onLine);
+  }
   if (!navigator.onLine) return true;
-  return Boolean(state.authInitialized && state.dbConnectionChecked);
+  return Boolean(state.dbConnectionChecked && state.initialDataLoaded);
 }
 
 export function setMoveItemToSameListCallback(fn) {
@@ -143,7 +147,7 @@ function syncJoinWarehouseVisibility() {
 
   const shareBtn = document.getElementById('shareWarehouseBtn');
   if (shareBtn) {
-    const hasWh = Boolean(getActiveWarehouse());
+    const hasWh = hasActiveWarehouse();
     const showShare = Boolean(hasWh && isOnline);
     shareBtn.classList.toggle('hidden', !showShare);
     shareBtn.disabled = !showShare;
@@ -539,10 +543,6 @@ export function renderWarehouseSelector() {
     renameBtn.classList.toggle('hidden', !canRename);
     renameBtn.title = t('renameWarehouseTooltip');
   }
-  const shareBtn = document.getElementById('shareWarehouseBtn');
-  if (shareBtn) {
-    shareBtn.classList.toggle('hidden', !wh);
-  }
 
   const delWrap = document.getElementById('deleteWarehouseWrapper');
   const canDelete = Boolean(wh && owner);
@@ -552,6 +552,7 @@ export function renderWarehouseSelector() {
     delWrap.title = t('deleteWarehouseBtn');
   }
 
+  syncJoinWarehouseVisibility();
   updateWarehouseBadgeUI();
 }
 
