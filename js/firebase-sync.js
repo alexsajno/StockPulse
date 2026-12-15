@@ -23,6 +23,7 @@ import {
   getDocFromServer,
   getDocs,
   updateDoc,
+  runTransaction,
   collection,
   query,
   where,
@@ -70,7 +71,7 @@ let firebaseApp = null;
 export let auth = null;
 export let firestore = null;
 let healthCheckTimer = null;
-const subcollectionRetryState = new Map(); // Map<whId, { timer, count }>
+const subcollectionRetryState = new Map();
 let isFlushingOfflineQueue = false;
 let wasEverDisconnected = false;
 
@@ -83,6 +84,11 @@ const NETWORK_ERROR_CODES = new Set([
 
 const RETRY_DELAYS_MS = [400, 800, 1500, 2500];
 const INITIAL_BOOT_TIMEOUT_MS = 4000;
+
+function toTs(val) {
+  const n = Number(val ?? 0);
+  return Number.isFinite(n) ? n : 0;
+}
 
 function ensureAuthReady() {
   if (auth) return true;
@@ -192,7 +198,7 @@ function highlightParentListsForItems(prevWhItems, nextWhItems) {
       prevItem.location !== nextItem.location ||
       Number(prevItem.quantity ?? 0) !== Number(nextItem.quantity ?? 0) ||
       Number(prevItem.minQuantity ?? 0) !== Number(nextItem.minQuantity ?? 0) ||
-      (prevItem.updatedAt ?? 0) !== (nextItem.updatedAt ?? 0)
+      toTs(prevItem.updatedAt) !== toTs(nextItem.updatedAt)
     );
 
     if ((isNew || isChanged) && nextItem.listId) {
@@ -231,15 +237,36 @@ async function replaySingleOfflineOp(op) {
   switch (op.type) {
     case 'saveWarehouse': {
       markLocalMutation(op.whId);
-      await setDoc(doc(firestore, 'warehouses', op.whId), {
-        ...op.payload,
-        cloudSynced: true
-      }, { merge: true });
+      const opTs = toTs(op.updatedAt ?? op.payload?.updatedAt);
+      const ref = doc(firestore, 'warehouses', op.whId);
+      await runTransaction(firestore, async (tx) => {
+        const snap = await tx.get(ref);
+        if (snap.exists() && toTs(snap.data()?.updatedAt) > opTs) {
+          return;
+        }
+        tx.set(ref, {
+          ...op.payload,
+          updatedAt: opTs || Date.now(),
+          cloudSynced: true
+        }, { merge: true });
+      });
       break;
     }
     case 'updateWarehouseFields': {
       markLocalMutation(op.whId);
-      await updateDoc(doc(firestore, 'warehouses', op.whId), op.fields);
+      const opTs = toTs(op.updatedAt ?? op.fields?.updatedAt);
+      const ref = doc(firestore, 'warehouses', op.whId);
+      await runTransaction(firestore, async (tx) => {
+        const snap = await tx.get(ref);
+        if (!snap.exists()) return;
+        if (toTs(snap.data()?.updatedAt) > opTs) {
+          return;
+        }
+        tx.update(ref, {
+          ...op.fields,
+          ...(opTs ? { updatedAt: opTs } : {})
+        });
+      });
       break;
     }
     case 'deleteWarehouse': {
@@ -270,16 +297,50 @@ async function replaySingleOfflineOp(op) {
     case 'saveSubdoc': {
       markLocalMutation(op.docId);
       if (op.payload?.listId) markLocalMutation(op.payload.listId);
-      await setDoc(doc(firestore, 'warehouses', op.whId, op.subcol, op.docId), op.payload, { merge: true });
+      const opTs = toTs(op.updatedAt ?? op.payload?.updatedAt);
+      const ref = doc(firestore, 'warehouses', op.whId, op.subcol, op.docId);
+      await runTransaction(firestore, async (tx) => {
+        const snap = await tx.get(ref);
+        if (snap.exists() && toTs(snap.data()?.updatedAt) > opTs) {
+          return;
+        }
+        tx.set(ref, {
+          ...op.payload,
+          ...(opTs ? { updatedAt: opTs } : {})
+        }, { merge: true });
+      });
       break;
     }
     case 'deleteSubdoc': {
       markLocalMutation(op.docId);
-      await deleteDoc(doc(firestore, 'warehouses', op.whId, op.subcol, op.docId));
+      const opTs = toTs(op.updatedAt);
+      const ref = doc(firestore, 'warehouses', op.whId, op.subcol, op.docId);
+      if (opTs > 0) {
+        await runTransaction(firestore, async (tx) => {
+          const snap = await tx.get(ref);
+          if (snap.exists() && toTs(snap.data()?.updatedAt) > opTs) {
+            return;
+          }
+          tx.delete(ref);
+        });
+      } else {
+        await deleteDoc(ref);
+      }
       break;
     }
     case 'saveGlobalFields': {
-      await setDoc(doc(firestore, 'meta', 'globalFields'), op.payload, { merge: true });
+      const opTs = toTs(op.updatedAt ?? op.payload?.updatedAt);
+      const ref = doc(firestore, 'meta', 'globalFields');
+      await runTransaction(firestore, async (tx) => {
+        const snap = await tx.get(ref);
+        if (snap.exists() && toTs(snap.data()?.updatedAt) > opTs) {
+          return;
+        }
+        tx.set(ref, {
+          ...op.payload,
+          ...(opTs ? { updatedAt: opTs } : {})
+        }, { merge: true });
+      });
       break;
     }
     case 'leaveWarehouse': {
@@ -294,10 +355,19 @@ async function replaySingleOfflineOp(op) {
     }
     case 'removeMember': {
       markLocalMutation(op.whId);
-      const updates = { updatedAt: op.updatedAt || Date.now() };
-      if (op.memberUid) updates.memberUids = arrayRemove(op.memberUid);
-      if (op.memberEmail) updates.memberEmails = arrayRemove(op.memberEmail);
-      await updateDoc(doc(firestore, 'warehouses', op.whId), updates);
+      const opTs = toTs(op.updatedAt) || Date.now();
+      const ref = doc(firestore, 'warehouses', op.whId);
+      await runTransaction(firestore, async (tx) => {
+        const snap = await tx.get(ref);
+        if (!snap.exists()) return;
+        if (toTs(snap.data()?.updatedAt) > opTs) {
+          return;
+        }
+        const updates = { updatedAt: opTs };
+        if (op.memberUid) updates.memberUids = arrayRemove(op.memberUid);
+        if (op.memberEmail) updates.memberEmails = arrayRemove(op.memberEmail);
+        tx.update(ref, updates);
+      });
       break;
     }
     default:
@@ -453,7 +523,6 @@ export function initFirebase() {
       wasEverDisconnected = true;
     }
 
-    // Show cached local data immediately on boot/reopen while auth & sync initialize
     if ((state.warehouses?.length > 0) || (uiState.pendingOfflineOps?.length > 0)) {
       renderAll();
     }
@@ -495,7 +564,6 @@ export function initFirebase() {
       } else {
         detachAllCloudListeners();
         const hasCachedData = (state.warehouses?.length > 0) || (uiState.pendingOfflineOps?.length > 0);
-        // On cold start before auth finishes restoring, keep cached data visible rather than wiping it
         if (!hadAuthInitialized && hasCachedData) {
           resetAppDataState({ clearActiveWarehouse: false, preserveCache: true });
           state.isDbOnline = false;
@@ -815,9 +883,17 @@ export function attachUserCloudSync() {
 
       for (const op of (uiState.pendingOfflineOps || [])) {
         if (op.type === 'saveWarehouse' && op.payload) {
-          byId.set(op.whId, { ...op.payload });
+          const remoteWh = byId.get(op.whId);
+          const opTs = toTs(op.updatedAt ?? op.payload?.updatedAt);
+          if (!remoteWh || opTs >= toTs(remoteWh.updatedAt)) {
+            byId.set(op.whId, { ...(remoteWh || {}), ...op.payload, updatedAt: opTs || Date.now() });
+          }
         } else if (op.type === 'updateWarehouseFields' && byId.has(op.whId)) {
-          byId.set(op.whId, { ...byId.get(op.whId), ...op.fields });
+          const cur = byId.get(op.whId);
+          const opTs = toTs(op.updatedAt ?? op.fields?.updatedAt);
+          if (opTs >= toTs(cur.updatedAt)) {
+            byId.set(op.whId, { ...cur, ...op.fields, ...(opTs ? { updatedAt: opTs } : {}) });
+          }
         } else if (op.type === 'deleteWarehouse' || op.type === 'leaveWarehouse') {
           byId.delete(op.whId);
         } else if (op.type === 'joinWarehouse' && byId.has(op.whId)) {
@@ -833,11 +909,15 @@ export function attachUserCloudSync() {
           });
         } else if (op.type === 'removeMember' && byId.has(op.whId)) {
           const cur = byId.get(op.whId);
-          byId.set(op.whId, {
-            ...cur,
-            memberUids: Array.isArray(cur.memberUids) ? cur.memberUids.filter(u => u !== op.memberUid) : [],
-            memberEmails: Array.isArray(cur.memberEmails) ? cur.memberEmails.filter(e => e !== op.memberEmail) : []
-          });
+          const opTs = toTs(op.updatedAt);
+          if (opTs >= toTs(cur.updatedAt)) {
+            byId.set(op.whId, {
+              ...cur,
+              updatedAt: opTs || cur.updatedAt,
+              memberUids: Array.isArray(cur.memberUids) ? cur.memberUids.filter(u => u !== op.memberUid) : [],
+              memberEmails: Array.isArray(cur.memberEmails) ? cur.memberEmails.filter(e => e !== op.memberEmail) : []
+            });
+          }
         }
       }
 
@@ -899,9 +979,17 @@ function mergePendingSubdocs(whId, subcol, remoteDocs) {
   for (const op of (uiState.pendingOfflineOps || [])) {
     if (op.whId !== whId || op.subcol !== subcol) continue;
     if (op.type === 'saveSubdoc' && op.payload) {
-      map.set(op.docId, { ...op.payload, warehouseId: whId });
+      const remoteDoc = map.get(op.docId);
+      const opTs = toTs(op.updatedAt ?? op.payload?.updatedAt);
+      if (!remoteDoc || opTs >= toTs(remoteDoc.updatedAt)) {
+        map.set(op.docId, { ...op.payload, warehouseId: whId, ...(opTs ? { updatedAt: opTs } : {}) });
+      }
     } else if (op.type === 'deleteSubdoc') {
-      map.delete(op.docId);
+      const remoteDoc = map.get(op.docId);
+      const opTs = toTs(op.updatedAt);
+      if (!remoteDoc || opTs === 0 || opTs >= toTs(remoteDoc.updatedAt)) {
+        map.delete(op.docId);
+      }
     }
   }
   return Array.from(map.values());
