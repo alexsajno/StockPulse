@@ -128,6 +128,34 @@ function hasActiveWarehouse() {
   return Boolean(wh && Array.isArray(state.warehouses) && state.warehouses.length > 0);
 }
 
+function canShowGlobalFields() {
+  return hasActiveWarehouse() && Boolean(state.isSchemaAdmin);
+}
+
+function syncWarehouseHeaderButtonsVisibility() {
+  const showWarehouseButtons = hasActiveWarehouse();
+  const selectors = [
+    '[onclick*="openShelvingModal"]',
+    '[onclick*="copyRestockList"]',
+    '[onclick*="copyActiveList"]',
+    '[onclick*="openItemModal"]'
+  ];
+
+  for (const sel of selectors) {
+    document.querySelectorAll(`#headerActionsGroup ${sel}, #appHeader ${sel}`).forEach((el) => {
+      if (el.id === 'manageFieldsBtn') return;
+      el.classList.toggle('hidden', !showWarehouseButtons);
+    });
+  }
+
+  const showFields = canShowGlobalFields();
+  const fieldsBtn = document.getElementById('manageFieldsBtn');
+  if (fieldsBtn) {
+    fieldsBtn.classList.toggle('hidden', !showFields);
+    fieldsBtn.disabled = !isUserSignedIn() || !showFields;
+  }
+}
+
 function syncWarehouseSelectState() {
   const sel = document.getElementById('warehouseSelect');
   if (!sel) return;
@@ -150,7 +178,6 @@ function syncInteractiveControlsDisabledState() {
 
   const lockTargets = [
     document.getElementById('workspaceBody'),
-    document.getElementById('headerActionsGroup'),
     document.getElementById('sidebarLockedSections'),
     document.getElementById('sidebarTransferGroup')
   ];
@@ -187,47 +214,51 @@ function syncInteractiveControlsDisabledState() {
     }
   });
 
-  // Join Warehouse requires live lookup by ID & key, so disable only when offline
   const joinBtn = document.querySelector('[onclick*="openJoinWarehouseModal"]');
   if (joinBtn) {
     joinBtn.disabled = isSignedOut;
   }
 
   syncWarehouseSelectState();
+  syncWarehouseHeaderButtonsVisibility();
 
   const langSelect = document.getElementById('langMenuSelect');
   if (langSelect) {
     langSelect.disabled = false;
   }
 
+  // Always keep Login button and sign-in/reset controls enabled when signed out
   const loginBtn = document.getElementById('headerLoginBtn');
   if (loginBtn) {
-    loginBtn.disabled = isSignedOut && isOffline;
+    loginBtn.disabled = false;
     loginBtn.classList.remove('ui-locked');
   }
 
-  // Inside account modal: disable Sign Out and Delete Account when offline so user stays connected to see local/queued items
+  const signedOutHeroBtn = document.querySelector('#signedOutHeroBanner button');
+  if (signedOutHeroBtn) {
+    signedOutHeroBtn.disabled = false;
+  }
+
+  // Inside account modal: keep sign-in / register / reset-password enabled;
+  // only disable Sign Out and Delete Account when offline while signed in
   document.querySelectorAll('#cloudModal button, #cloudModal input, #cloudModal summary').forEach((el) => {
     const onclickAttr = el.getAttribute('onclick') || '';
-    const isAuthNetworkAction =
+    const isSignedInAccountDestructiveAction =
       onclickAttr.includes('signOutFirebase') ||
-      onclickAttr.includes('deleteCurrentAccount') ||
-      onclickAttr.includes('signInWithGoogle') ||
-      onclickAttr.includes('emailSignIn') ||
-      onclickAttr.includes('resetPassword');
+      onclickAttr.includes('deleteCurrentAccount');
 
-    if (isOffline && isAuthNetworkAction) {
+    if (isOffline && signedIn && isSignedInAccountDestructiveAction) {
       el.disabled = true;
     } else if (el.id !== 'authEmail' && el.id !== 'authPass') {
       el.disabled = false;
     }
   });
 
+  const showFields = canShowGlobalFields();
   const fieldsBtn = document.getElementById('manageFieldsBtn');
   if (fieldsBtn) {
-    const allowed = Boolean(!shouldDisableWorkspace && state.isSchemaAdmin);
-    fieldsBtn.classList.toggle('hidden', !state.isSchemaAdmin);
-    fieldsBtn.disabled = !allowed;
+    fieldsBtn.classList.toggle('hidden', !showFields);
+    fieldsBtn.disabled = !signedIn || !showFields;
   }
 }
 
@@ -325,6 +356,7 @@ export function updateAuthUI() {
 
 export function updateWarehouseBadgeUI() {
   const wh = getActiveWarehouse();
+  const hasWh = Boolean(wh && Array.isArray(state.warehouses) && state.warehouses.length > 0);
   const badge = document.getElementById('warehouseSyncBadge');
   const modalTitle = document.querySelector('#warehouseModal h3');
   const roleLabel = document.getElementById('whModalRoleText');
@@ -332,10 +364,10 @@ export function updateWarehouseBadgeUI() {
   const membersList = document.getElementById('whModalMembersList');
   const leaveFooter = document.getElementById('leaveWarehouseFooter');
 
-  if (!wh) {
+  if (!hasWh) {
     if (badge) {
-      badge.textContent = t('noWarehouseBadge');
-      badge.className = 'text-[10px] px-1.5 py-0.5 rounded bg-slate-700 text-slate-300 font-medium';
+      badge.textContent = '';
+      badge.classList.add('hidden');
     }
     if (modalTitle) {
       modalTitle.setAttribute('data-i18n', 'shareWarehouseTooltip');
@@ -354,6 +386,7 @@ export function updateWarehouseBadgeUI() {
   const owner = isWarehouseOwner(wh);
 
   if (badge) {
+    badge.classList.remove('hidden');
     badge.textContent = owner ? t('ownerBadge') : t('memberBadge');
     badge.className = owner
       ? 'text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-semibold'
@@ -570,6 +603,7 @@ export function renderHeaderInfo() {
   }
 
   applyTranslations();
+  syncWarehouseHeaderButtonsVisibility();
   updateAuthUI();
 }
 
@@ -959,6 +993,7 @@ export function openModal(id) {
   }
   el.classList.remove('hidden');
   el.classList.add('flex');
+  syncInteractiveControlsDisabledState();
 }
 
 export function closeModal(id) {

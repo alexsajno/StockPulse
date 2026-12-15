@@ -32,7 +32,7 @@ export const uiState = {
   highlightStartedAt: new Map(), // Map<id, timestampMs>
   highlightTimers: new Map(),
   recentLocalMutations: new Map(), // Map<id, expiresAtMs>
-  pendingOfflineOps: [] // Array<{ key, type, whId, subcol?, docId?, payload?, fields?, memberUid?, memberEmail?, userUid?, userEmail?, updatedAt }>
+  pendingOfflineOps: [] // Array<{ key, type, whId, subcol?, docId?, payload?, fields?, memberUid?, memberEmail?, userUid?, userEmail?, accessKey?, createdOffline?, updatedAt }>
 };
 
 const HIGHLIGHT_DURATION_MS = 2150;
@@ -40,6 +40,23 @@ const LOCAL_MUTATION_TTL_MS = 5000;
 
 export function getOfflineQueueCount() {
   return Array.isArray(uiState.pendingOfflineOps) ? uiState.pendingOfflineOps.length : 0;
+}
+
+export function pruneQueueForWarehouseDelete(whId) {
+  if (!Array.isArray(uiState.pendingOfflineOps) || !whId) return { hadUnsyncedCreate: false };
+
+  const existingCreate = uiState.pendingOfflineOps.find(
+    op => op.whId === whId && op.type === 'saveWarehouse' && op.payload?.cloudSynced === false
+  );
+  const hadUnsyncedCreate = Boolean(existingCreate);
+
+  uiState.pendingOfflineOps = uiState.pendingOfflineOps.filter(op => {
+    if (op.whId !== whId) return true;
+    if (op.type === 'leaveWarehouse') return true;
+    return false;
+  });
+
+  return { hadUnsyncedCreate };
 }
 
 export function enqueueOfflineOp(op) {
@@ -51,10 +68,41 @@ export function enqueueOfflineOp(op) {
     updatedAt: op.updatedAt || Date.now()
   };
 
+  if (entry.type === 'deleteWarehouse' && entry.whId) {
+    const { hadUnsyncedCreate } = pruneQueueForWarehouseDelete(entry.whId);
+    if (entry.key) {
+      uiState.pendingOfflineOps = uiState.pendingOfflineOps.filter(existing => existing.key !== entry.key);
+    }
+    if (hadUnsyncedCreate) {
+      // Warehouse was created offline and never synced to Firestore; drop both create and delete
+      return;
+    }
+    uiState.pendingOfflineOps.push(entry);
+    return;
+  }
+
+  if (entry.type === 'deleteSubdoc' && entry.key) {
+    const existingIdx = uiState.pendingOfflineOps.findIndex(existing => existing.key === entry.key);
+    if (existingIdx >= 0) {
+      const existingOp = uiState.pendingOfflineOps[existingIdx];
+      uiState.pendingOfflineOps.splice(existingIdx, 1);
+      if (existingOp.type === 'saveSubdoc' && existingOp.createdOffline) {
+        // Created and deleted while offline before ever reaching Firestore
+        return;
+      }
+    }
+    uiState.pendingOfflineOps.push(entry);
+    return;
+  }
+
   if (entry.key) {
     // Coalesce operations targeting the same entity (last write wins)
     const idx = uiState.pendingOfflineOps.findIndex(existing => existing.key === entry.key);
     if (idx >= 0) {
+      const prev = uiState.pendingOfflineOps[idx];
+      if (entry.type === 'saveSubdoc' && prev.type === 'saveSubdoc' && prev.createdOffline) {
+        entry.createdOffline = true;
+      }
       uiState.pendingOfflineOps.splice(idx, 1);
     }
   }

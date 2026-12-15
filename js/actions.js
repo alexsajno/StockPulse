@@ -343,7 +343,7 @@ export async function switchWarehouse(whId) {
 }
 
 export function createNewWarehousePrompt() {
-  if (!requireOnlineAndSignedIn()) return;
+  if (!requireSignedIn()) return;
   pendingDeleteWarehouseId = null;
   configureWarehouseNameModal({
     mode: 'create',
@@ -379,13 +379,9 @@ export function renameCurrentWarehousePrompt() {
 
 export async function submitWarehouseNameForm(event) {
   event.preventDefault();
-  
-  if (warehouseNameModalMode === 'create' || warehouseNameModalMode === 'delete') {
-    if (!requireOnlineAndSignedIn()) return;
-  } else if (!requireSignedIn()) {
-    return;
-  }
-  
+
+  if (!requireSignedIn()) return;
+
   const input = document.getElementById('warehouseNameInput');
   const errEl = document.getElementById('warehouseNameError');
   const trimmedName = (input?.value || '').trim();
@@ -424,22 +420,22 @@ export async function submitWarehouseNameForm(event) {
 
     try {
       await deleteWarehouseWithData(targetWh.id);
-      if (isOfflineNow()) {
-        state.warehouses = state.warehouses.filter(w => w.id !== targetWh.id);
-        state.lists = state.lists.filter(l => l.warehouseId !== targetWh.id);
-        state.items = state.items.filter(i => i.warehouseId !== targetWh.id);
-        state.locations = state.locations.filter(loc => loc.warehouseId !== targetWh.id);
-        if (state.activeWarehouseId === targetWh.id) {
-          state.activeWarehouseId = state.warehouses[0]?.id || null;
-          if (state.activeWarehouseId) {
-            localStorage.setItem('sp_active_wh', state.activeWarehouseId);
-          } else {
-            localStorage.removeItem('sp_active_wh');
-          }
+      state.warehouses = state.warehouses.filter(w => w.id !== targetWh.id);
+      state.lists = state.lists.filter(l => l.warehouseId !== targetWh.id);
+      state.items = state.items.filter(i => i.warehouseId !== targetWh.id);
+      state.locations = state.locations.filter(loc => loc.warehouseId !== targetWh.id);
+      if (state.activeWarehouseId === targetWh.id) {
+        state.activeWarehouseId = state.warehouses[0]?.id || null;
+        if (state.activeWarehouseId) {
+          localStorage.setItem('sp_active_wh', state.activeWarehouseId);
+        } else {
+          localStorage.removeItem('sp_active_wh');
         }
-        ensureValidActiveView();
-        renderAll();
       }
+      ensureValidActiveView();
+      syncWarehouseSubcollectionsIfOnline();
+      renderAll();
+
       pendingDeleteWarehouseId = null;
       closeModal('warehouseNameModal');
       closeModal('warehouseModal');
@@ -614,7 +610,7 @@ export function copyInviteCode() {
 }
 
 export function deleteCurrentWarehouse() {
-  if (!requireOnlineAndSignedIn()) return;
+  if (!requireSignedIn()) return;
   const wh = getActiveWarehouse();
   if (!wh) return;
 
@@ -674,7 +670,7 @@ export async function removeWarehouseMember(memberUid, memberEmail = '') {
 }
 
 export function openJoinWarehouseModal() {
-  if (!requireOnlineAndSignedIn()) return;
+  if (!requireSignedIn()) return;
   openModal('joinWarehouseModal');
 }
 
@@ -683,11 +679,11 @@ export function openCloudModal() {
 }
 
 export async function triggerJoinFromModal() {
-  if (!requireOnlineAndSignedIn()) return;
+  if (!requireSignedIn()) return;
   await submitJoinWarehouse(async (joinedWhId) => {
     state.activeWarehouseId = joinedWhId;
     localStorage.setItem('sp_active_wh', joinedWhId);
-    attachActiveWarehouseSubcollections();
+    syncWarehouseSubcollectionsIfOnline();
     renderAll();
   });
 }
@@ -1437,6 +1433,8 @@ export async function saveShelvingChanges() {
 // ==================== CUSTOM FIELDS (SCHEMA ADMINS ONLY) ====================
 export function openFieldsModal() {
   if (!requireSignedIn()) return;
+  const wh = getActiveWarehouse();
+  if (!wh) return;
   if (!state.isSchemaAdmin) {
     showToast(t('schemaAdminOnlyError'), 'error');
     return;

@@ -81,6 +81,20 @@ const NETWORK_ERROR_CODES = new Set([
 
 const RETRY_DELAYS_MS = [400, 800, 1500, 2500];
 
+function ensureAuthReady() {
+  if (auth) return true;
+  if (!firebaseApp) {
+    firebaseApp = initializeApp(EMBEDDED_FIREBASE_CONFIG);
+  }
+  auth = getAuth(firebaseApp);
+  if (!firestore) {
+    firestore = initializeFirestore(firebaseApp, {
+      localCache: memoryLocalCache()
+    });
+  }
+  return Boolean(auth);
+}
+
 function clearAuthInputs({ includeEmail = false } = {}) {
   if (includeEmail) {
     const emailEl = document.getElementById('authEmail');
@@ -214,6 +228,18 @@ async function replaySingleOfflineOp(op) {
       await deleteDoc(doc(firestore, 'warehouses', op.whId));
       break;
     }
+    case 'joinWarehouse': {
+      markLocalMutation(op.whId);
+      const whRef = doc(firestore, 'warehouses', op.whId);
+      const updates = {
+        memberUids: arrayUnion(op.userUid)
+      };
+      if (op.userEmail) {
+        updates.memberEmails = arrayUnion(op.userEmail);
+      }
+      await updateDoc(whRef, updates);
+      break;
+    }
     case 'saveSubdoc': {
       markLocalMutation(op.docId);
       if (op.payload?.listId) markLocalMutation(op.payload.listId);
@@ -259,13 +285,20 @@ export async function flushOfflineQueue() {
 
   isFlushingOfflineQueue = true;
   const opsToReplay = [...uiState.pendingOfflineOps];
+  const skippedWhIds = new Set();
   const remainingOps = [];
   let failedCount = 0;
 
   try {
     for (const op of opsToReplay) {
+      if (op.whId && skippedWhIds.has(op.whId) && op.type !== 'leaveWarehouse') {
+        continue;
+      }
       try {
         await replaySingleOfflineOp(op);
+        if (op.type === 'deleteWarehouse' && op.whId) {
+          skippedWhIds.add(op.whId);
+        }
       } catch (err) {
         if (!navigator.onLine || (err && NETWORK_ERROR_CODES.has(err.code))) {
           remainingOps.push(op);
@@ -277,11 +310,12 @@ export async function flushOfflineQueue() {
       }
     }
 
-    // Keep any ops that were newly added during replay + any un-flushed network-interrupted ops
     const newlyQueued = uiState.pendingOfflineOps.filter(
       existing => !opsToReplay.includes(existing)
     );
-    uiState.pendingOfflineOps = [...remainingOps, ...newlyQueued];
+    uiState.pendingOfflineOps = [...remainingOps, ...newlyQueued].filter(
+      existing => !(existing.whId && skippedWhIds.has(existing.whId) && existing.type !== 'leaveWarehouse')
+    );
     updateDbConnectionUI();
 
     if (failedCount > 0) {
@@ -377,11 +411,7 @@ function startConnectionHealthMonitor() {
 export function initFirebase() {
   try {
     state.pendingJoinInvite = extractJoinParamsFromCurrentUrl();
-    firebaseApp = initializeApp(EMBEDDED_FIREBASE_CONFIG);
-    auth = getAuth(firebaseApp);
-    firestore = initializeFirestore(firebaseApp, {
-      localCache: memoryLocalCache()
-    });
+    ensureAuthReady();
 
     if (!navigator.onLine) {
       state.dbConnectionChecked = true;
@@ -425,11 +455,7 @@ export function initFirebase() {
 }
 
 export async function signInWithGoogle() {
-  if (!auth) return;
-  if (!navigator.onLine) {
-    showToast(t('offlineActionBlockedError'), 'error');
-    return;
-  }
+  if (!ensureAuthReady()) return;
   try {
     const provider = new GoogleAuthProvider();
     await signInWithPopup(auth, provider);
@@ -437,22 +463,20 @@ export async function signInWithGoogle() {
     closeModal('cloudModal');
     showToast(t('signedInGoogleMsg'), 'success');
   } catch (err) {
-    console.error(err);
+    console.error('Google sign-in error:', err);
     if (err.code === 'auth/unauthorized-domain') {
       const domain = window.location.hostname || 'file://';
       showToast(formatText('unauthorizedDomainError', { domain }), 'error');
-    } else if (err.code !== 'auth/popup-closed-by-user') {
+    } else if (err.code === 'auth/network-request-failed') {
+      showToast(getLocalizedAuthError(err, 'login') || err.message, 'error');
+    } else if (err.code !== 'auth/popup-closed-by-user' && err.code !== 'auth/cancelled-popup-request') {
       showToast(err.message, 'error');
     }
   }
 }
 
 export async function emailSignIn(isRegister) {
-  if (!auth) return;
-  if (!navigator.onLine) {
-    showToast(t('offlineActionBlockedError'), 'error');
-    return;
-  }
+  if (!ensureAuthReady()) return;
   const email = (document.getElementById('authEmail')?.value || '').trim();
   const pass = document.getElementById('authPass')?.value || '';
   if (!email || pass.length < 6) {
@@ -472,16 +496,13 @@ export async function emailSignIn(isRegister) {
       showToast(t('signedInMsg'), 'success');
     }
   } catch (err) {
+    console.error('Email auth error:', err);
     showToast(getLocalizedAuthError(err, isRegister ? 'register' : 'login') || err.message, 'error');
   }
 }
 
 export async function sendPasswordReset() {
-  if (!auth) return;
-  if (!navigator.onLine) {
-    showToast(t('offlineActionBlockedError'), 'error');
-    return;
-  }
+  if (!ensureAuthReady()) return;
   const emailInput = document.getElementById('authEmail');
   const email = (emailInput?.value || '').trim();
   if (!email || !email.includes('@')) {
@@ -499,7 +520,7 @@ export async function sendPasswordReset() {
 }
 
 export async function signOutFirebase() {
-  if (!auth) return;
+  if (!ensureAuthReady()) return;
   if (!state.isDbOnline || !navigator.onLine) {
     showToast(t('offlineActionBlockedError'), 'error');
     return;
@@ -598,7 +619,6 @@ export function attachUserCloudSync() {
       const remoteWarehouses = snap.docs.map(d => ({ id: d.id, ...d.data() }));
       const byId = new Map(remoteWarehouses.map(w => [w.id, w]));
 
-      // Preserve any locally queued warehouse creations/updates/deletes until flushed
       for (const op of (uiState.pendingOfflineOps || [])) {
         if (op.type === 'saveWarehouse' && op.payload) {
           byId.set(op.whId, { ...op.payload });
@@ -606,6 +626,17 @@ export function attachUserCloudSync() {
           byId.set(op.whId, { ...byId.get(op.whId), ...op.fields });
         } else if (op.type === 'deleteWarehouse' || op.type === 'leaveWarehouse') {
           byId.delete(op.whId);
+        } else if (op.type === 'joinWarehouse' && byId.has(op.whId)) {
+          const cur = byId.get(op.whId);
+          const nextUids = new Set(Array.isArray(cur.memberUids) ? cur.memberUids : []);
+          const nextEmails = new Set(Array.isArray(cur.memberEmails) ? cur.memberEmails : []);
+          if (op.userUid) nextUids.add(op.userUid);
+          if (op.userEmail) nextEmails.add(op.userEmail);
+          byId.set(op.whId, {
+            ...cur,
+            memberUids: Array.from(nextUids),
+            memberEmails: Array.from(nextEmails)
+          });
         } else if (op.type === 'removeMember' && byId.has(op.whId)) {
           const cur = byId.get(op.whId);
           byId.set(op.whId, {
@@ -771,9 +802,50 @@ export async function joinWarehouseByIdAndKey(whId, key, onJoinedSwitchWarehouse
     return false;
   }
 
-  if (!state.isDbOnline || !navigator.onLine) {
-    showToast(t('offlineActionBlockedError'), 'error');
-    return false;
+  const user = state.currentUser;
+
+  if (!firestore || !state.isDbOnline || !navigator.onLine) {
+    const cachedWh = (state.warehouses || []).find(w => w.id === whId);
+    if (!cachedWh) {
+      showToast(t('offlineActionBlockedError'), 'error');
+      return false;
+    }
+    if (cachedWh.accessKey !== key) {
+      showToast(t('invalidAccessKeyError'), 'error');
+      return false;
+    }
+
+    const memberUids = Array.isArray(cachedWh.memberUids) ? [...cachedWh.memberUids] : [];
+    const memberEmails = Array.isArray(cachedWh.memberEmails) ? [...cachedWh.memberEmails] : [];
+    if (!memberUids.includes(user.uid)) memberUids.push(user.uid);
+    if (user.email && !memberEmails.includes(user.email)) memberEmails.push(user.email);
+
+    cachedWh.memberUids = memberUids;
+    cachedWh.memberEmails = memberEmails;
+    cachedWh.updatedAt = Date.now();
+
+    enqueueOfflineOp({
+      key: `wh-join:${whId}`,
+      type: 'joinWarehouse',
+      whId,
+      accessKey: key,
+      userUid: user.uid,
+      userEmail: user.email || '',
+      updatedAt: cachedWh.updatedAt
+    });
+
+    state.activeWarehouseId = whId;
+    localStorage.setItem('sp_active_wh', whId);
+    updateDbConnectionUI();
+
+    if (typeof onJoinedSwitchWarehouse === 'function') {
+      await onJoinedSwitchWarehouse(whId);
+    } else {
+      renderAll();
+    }
+
+    showToast(formatText('unlockedAndJoinedMsg', { warehouse: cachedWh.name || whId }), 'success');
+    return true;
   }
 
   try {
@@ -790,7 +862,6 @@ export async function joinWarehouseByIdAndKey(whId, key, onJoinedSwitchWarehouse
       return false;
     }
 
-    const user = state.currentUser;
     const alreadyMember = Array.isArray(whData.memberUids) && whData.memberUids.includes(user.uid);
 
     if (!alreadyMember) {
