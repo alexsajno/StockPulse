@@ -1653,23 +1653,66 @@ export async function saveCustomFieldsChanges() {
 }
 
 // ==================== CLIPBOARD & BACKUP EXPORT/IMPORT ====================
+function formatExportDate() {
+  const now = new Date();
+  const dd = String(now.getDate()).padStart(2, '0');
+  const mm = String(now.getMonth() + 1).padStart(2, '0');
+  const yyyy = now.getFullYear();
+  return `${dd}/${mm}/${yyyy}`;
+}
+
+function formatGroupedListText(items, { headerPrefix, warehouseName }) {
+  const grouped = new Map();
+
+  for (const item of items) {
+    const listObj = state.lists.find(l => l.id === item.listId);
+    const listName = listObj?.name || t('defaultListFallbackName');
+    if (!grouped.has(listName)) {
+      grouped.set(listName, []);
+    }
+    grouped.get(listName).push(item);
+  }
+
+  const lines = [`${headerPrefix} - ${formatExportDate()} — ${warehouseName}`];
+
+  for (const [listName, listItems] of grouped) {
+    lines.push('', `${listName}:`);
+    for (const item of listItems) {
+      const qty = Number(item.quantity) || 0;
+      const minQty = Number(item.minQuantity) || 0;
+      const unit = item.unit || 'pcs';
+      const isLow = qty <= minQty;
+      const lowSuffix = isLow ? ` (LOW: ${minQty})` : '';
+      lines.push(`• ${item.name} — ${qty} ${unit}${lowSuffix}`);
+    }
+  }
+
+  return lines.join('\n');
+}
+
 function formatClipboardItemLine(item) {
-  const listObj = state.lists.find(l => l.id === item.listId);
-  const listTag = listObj ? ` [${listObj.name}]` : '';
+  const qty = Number(item.quantity) || 0;
+  const minQty = Number(item.minQuantity) || 0;
   const unit = item.unit || 'pcs';
-  return `${item.name} ${item.quantity} ${unit} (${t('minLabel')}: ${item.minQuantity} ${unit})${listTag}`;
+  const lowSuffix = qty <= minQty ? ` (LOW: ${minQty})` : '';
+  return `• ${item.name} — ${qty} ${unit}${lowSuffix}`;
 }
 
 export function copyRestockList() {
   const wh = getActiveWarehouse();
   if (!wh) return;
-  const lowItems = state.items.filter(i => i.warehouseId === wh.id && Number(i.quantity) <= Number(i.minQuantity));
+  const lowItems = state.items.filter(
+    i => i.warehouseId === wh.id && Number(i.quantity) <= Number(i.minQuantity)
+  );
   if (lowItems.length === 0) {
     showToast(t('noLowStockMsg'), 'info');
     return;
   }
-  const lines = lowItems.map(formatClipboardItemLine);
-  navigator.clipboard.writeText(lines.join('\n'));
+  const text = formatGroupedListText(lowItems, {
+    headerPrefix: '🛒 Restock',
+    warehouseName: wh.name || ''
+  });
+  navigator.clipboard.writeText(text);
   showToast(t('copiedRestockMsg'), 'success');
 }
 
@@ -1688,8 +1731,11 @@ export function copyActiveList() {
     showToast(t('noListItemsMsg'), 'info');
     return;
   }
-  const lines = items.map(formatClipboardItemLine);
-  navigator.clipboard.writeText(lines.join('\n'));
+  const text = formatGroupedListText(items, {
+    headerPrefix: '📦 Inventory List',
+    warehouseName: wh.name || ''
+  });
+  navigator.clipboard.writeText(text);
   showToast(t('copiedListMsg'), 'success');
 }
 
