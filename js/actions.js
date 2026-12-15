@@ -1673,7 +1673,7 @@ function formatGroupedListText(items, { headerPrefix, warehouseName }) {
     grouped.get(listName).push(item);
   }
 
-  const lines = [`${headerPrefix} - ${formatExportDate()} — ${warehouseName}`];
+  const lines = [`${headerPrefix} - ${formatExportDate()} - ${warehouseName}`];
   const lowLabel = t('exportLowSuffix');
 
   for (const [listName, listItems] of grouped) {
@@ -1684,7 +1684,7 @@ function formatGroupedListText(items, { headerPrefix, warehouseName }) {
       const unit = item.unit || 'pcs';
       const isLow = qty <= minQty;
       const lowSuffix = isLow ? ` (${lowLabel}: ${minQty})` : '';
-      lines.push(`• ${item.name} — ${qty} ${unit}${lowSuffix}`);
+      lines.push(`• ${item.name} - ${qty} ${unit}${lowSuffix}`);
     }
   }
 
@@ -1696,7 +1696,7 @@ function formatClipboardItemLine(item) {
   const minQty = Number(item.minQuantity) || 0;
   const unit = item.unit || 'pcs';
   const lowSuffix = qty <= minQty ? ` (${t('exportLowSuffix')}: ${minQty})` : '';
-  return `• ${item.name} — ${qty} ${unit}${lowSuffix}`;
+  return `• ${item.name} - ${qty} ${unit}${lowSuffix}`;
 }
 
 export function copyRestockList() {
