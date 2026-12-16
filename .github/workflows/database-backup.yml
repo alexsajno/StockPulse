@@ -1,4 +1,4 @@
-name: Daily Firestore Backup
+name: Database Firestore Backup
 
 on:
   schedule:
