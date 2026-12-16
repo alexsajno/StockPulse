@@ -27,3 +27,18 @@ StockPulse is a multi-language (LTR & RTL) family and home inventory web applica
 - `js/firebase-sync.js` — Firebase Auth & Firestore real-time `onSnapshot` listeners (`attachUserCloudSync`, `attachActiveWarehouseSubcollections`), connection health checks (`verifyServerConnection`), invite join/leave/member-removal flows, and account deletion (`deleteUserAccountFromCloud`).
 - `sw.js` — Service worker caching app shell assets (`CACHE_NAME = 'stockpulse-v1'`) and serving cached/network fallback responses.
 - `manifest.webmanifest` & `icons/` — PWA manifest and full-bleed `#4f46e5` icon assets (`icon-*.png`, `icon-192-maskable.png`, `icon-512-maskable.png`, `icon.svg`).
+- `scripts/backup-firestore.mjs`, `scripts/backup-config.json`, `scripts/package.json`, `.github/workflows/daily-backup.yml` — Automated daily Firestore full database backup workflow with `backup_interval` and `max_capacity` guards.
+
+## Automated Daily Database Backup (GitHub Actions)
+
+The workflow in `.github/workflows/daily-backup.yml` runs daily (`02:00 UTC`) and can also be triggered manually via **workflow_dispatch**. It exports all Firestore root collections and nested subcollections (including `meta`, `warehouses`, `lists`, `items`, and `locations`) to `backups/stockpulse-backup-YYYY-MM-DD.json` and commits the snapshot back to the repository.
+
+### Setup
+1. In **Firebase Console → Project Settings → Service accounts**, generate a new private key JSON file.
+2. In your GitHub repository **Settings → Secrets and variables → Actions**, create a repository secret named `FIREBASE_SERVICE_ACCOUNT` containing the full JSON contents of that key.
+
+### Configuration (`scripts/backup-config.json`)
+- `backup_interval_hours` (default: `24`) — Minimum hours between backups (compared against `backups/backup-meta.json`). Set to `0` to disable interval skipping.
+- `interval_grace_minutes` (default: `45`) — Tolerance window for `>= 12h` intervals so minor GitHub Actions cron jitter does not skip a daily run.
+- `max_capacity_mb` (default: `900`) — Maximum allowed serialized database size in MiB. If the database reaches or exceeds this threshold, the backup is skipped without writing or committing files.
+- `backups_dir` (default: `"backups"`) — Target directory where backup JSON files and `backup-meta.json` are stored.
