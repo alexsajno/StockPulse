@@ -442,10 +442,7 @@ export async function submitWarehouseNameForm(event) {
           localStorage.removeItem('sp_active_wh');
         }
       }
-<<<<<<< HEAD
-=======
       persistCachedAppData();
->>>>>>> origin/main
       ensureValidActiveView();
       syncWarehouseSubcollectionsIfOnline();
       renderAll();
@@ -701,10 +698,7 @@ export async function triggerJoinFromModal() {
   await submitJoinWarehouse(async (joinedWhId) => {
     state.activeWarehouseId = joinedWhId;
     localStorage.setItem('sp_active_wh', joinedWhId);
-<<<<<<< HEAD
-=======
     persistCachedAppData();
->>>>>>> origin/main
     syncWarehouseSubcollectionsIfOnline();
     renderAll();
   });

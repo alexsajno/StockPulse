@@ -137,8 +137,6 @@ function canShowGlobalFields() {
   return hasActiveWarehouse() && Boolean(state.isSchemaAdmin);
 }
 
-<<<<<<< HEAD
-=======
 function syncJoinWarehouseVisibility() {
   const isOnline = Boolean(isUserSignedIn() && state.isDbOnline && navigator.onLine);
   ['joinWarehouseBtn', 'freshStartJoinBtn'].forEach((id) => {
@@ -157,7 +155,6 @@ function syncJoinWarehouseVisibility() {
   }
 }
 
->>>>>>> origin/main
 function syncWarehouseHeaderButtonsVisibility() {
   const showWarehouseButtons = hasActiveWarehouse();
   const selectors = [
@@ -240,15 +237,7 @@ function syncInteractiveControlsDisabledState() {
     }
   });
 
-<<<<<<< HEAD
-  const joinBtn = document.querySelector('[onclick*="openJoinWarehouseModal"]');
-  if (joinBtn) {
-    joinBtn.disabled = isSignedOut;
-  }
-
-=======
   syncJoinWarehouseVisibility();
->>>>>>> origin/main
   syncWarehouseSelectState();
   syncWarehouseHeaderButtonsVisibility();
 
@@ -668,10 +657,7 @@ export function renderHeaderInfo() {
   }
 
   applyTranslations();
-<<<<<<< HEAD
-=======
   renderAppVersion();
->>>>>>> origin/main
   syncWarehouseHeaderButtonsVisibility();
   updateAuthUI();
 }
