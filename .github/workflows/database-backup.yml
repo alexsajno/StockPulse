@@ -52,6 +52,6 @@ jobs:
             echo "No backup file changes to commit."
           else
             git commit -m "chore(backup): daily Firestore backup (${{ steps.run_backup.outputs.backup_date }})"
-            git pull --rebase
-            git push
+            git fetch origin backups || true
+            git push origin HEAD:refs/heads/backups
           fi
