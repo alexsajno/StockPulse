@@ -146,13 +146,58 @@ const globalHandlers = {
 // Expose handlers immediately so inline HTML handlers are always defined
 Object.assign(window, globalHandlers);
 setMoveItemToSameListCallback(moveItemToSameWarehouseList);
+<<<<<<< HEAD
+=======
+
+const SW_RELOAD_GUARD_KEY = 'stockpulse_sw_reloaded';
+
+function activateWaitingWorker(registration) {
+  if (registration && registration.waiting) {
+    registration.waiting.postMessage({ type: 'SKIP_WAITING' });
+  }
+}
+>>>>>>> origin/main
 
 function registerServiceWorker() {
   if (!('serviceWorker' in navigator)) return;
+
+  // Only reload when an existing SW is replaced by a new active controller
+  let refreshing = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (refreshing) return;
+    if (sessionStorage.getItem(SW_RELOAD_GUARD_KEY) === '1') {
+      sessionStorage.removeItem(SW_RELOAD_GUARD_KEY);
+      return;
+    }
+    refreshing = true;
+    sessionStorage.setItem(SW_RELOAD_GUARD_KEY, '1');
+    window.location.reload();
+  });
+
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js').catch((err) => {
-      console.warn('Service worker registration failed:', err);
-    });
+    navigator.serviceWorker.register('./sw.js')
+      .then((reg) => {
+        // Trigger a fresh check against the server on load
+        reg.update().catch(() => {});
+
+        if (reg.waiting && navigator.serviceWorker.controller) {
+          activateWaitingWorker(reg);
+        }
+
+        reg.addEventListener('updatefound', () => {
+          const newWorker = reg.installing;
+          if (!newWorker) return;
+
+          newWorker.addEventListener('statechange', () => {
+            if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
+              activateWaitingWorker(reg);
+            }
+          });
+        });
+      })
+      .catch((err) => {
+        console.warn('Service worker registration failed:', err);
+      });
   });
 }
 

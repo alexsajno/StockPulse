@@ -1,0 +1,13 @@
+{
+  "name": "stockpulse-backup",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Automated full Firestore database backup script for StockPulse",
+  "type": "module",
+  "scripts": {
+    "backup": "node backup-firestore.mjs"
+  },
+  "dependencies": {
+    "firebase-admin": "^13.0.2"
+  }
+}

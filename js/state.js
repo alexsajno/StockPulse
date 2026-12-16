@@ -1,9 +1,48 @@
+const OFFLINE_QUEUE_STORAGE_KEY = 'sp_pending_offline_ops_v1';
+const CACHED_DATA_STORAGE_KEY = 'sp_cached_data_v1';
+
+function readStorageJson(key, fallback) {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return fallback;
+    const parsed = JSON.parse(raw);
+    return parsed ?? fallback;
+  } catch (_) {
+    return fallback;
+  }
+}
+
+function writeStorageJson(key, value) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch (_) {}
+}
+
+function removeStorageKey(key) {
+  try {
+    localStorage.removeItem(key);
+  } catch (_) {}
+}
+
+function toOpTs(op) {
+  const n = Number(op?.updatedAt ?? op?.payload?.updatedAt ?? 0);
+  return Number.isFinite(n) ? n : 0;
+}
+
+function toTs(val) {
+  const n = Number(val ?? 0);
+  return Number.isFinite(n) ? n : 0;
+}
+
+const initialCachedData = readStorageJson(CACHED_DATA_STORAGE_KEY, null);
+const initialOfflineOps = readStorageJson(OFFLINE_QUEUE_STORAGE_KEY, []);
+
 export const state = {
-  warehouses: [],
-  lists: [],
-  items: [],
-  locations: [],
-  globalFields: [], // Application-level [{ id, name, type, mandatory }]
+  warehouses: Array.isArray(initialCachedData?.warehouses) ? initialCachedData.warehouses : [],
+  lists: Array.isArray(initialCachedData?.lists) ? initialCachedData.lists : [],
+  items: Array.isArray(initialCachedData?.items) ? initialCachedData.items : [],
+  locations: Array.isArray(initialCachedData?.locations) ? initialCachedData.locations : [],
+  globalFields: Array.isArray(initialCachedData?.globalFields) ? initialCachedData.globalFields : [], // Application-level [{ id, name, type, mandatory }]
   shelfSortDir: localStorage.getItem('sp_shelf_sort') || 'nameAsc',
   activeWarehouseId: localStorage.getItem('sp_active_wh') || null,
   activeView: 'all', // 'all' | 'alerts' | listId
@@ -12,7 +51,8 @@ export const state = {
   dbConnectionChecked: false,
   isDbOnline: false,
   isSchemaAdmin: false,
-  warehousesLoaded: false,
+  warehousesLoaded: Boolean(Array.isArray(initialCachedData?.warehouses) && initialCachedData.warehouses.length > 0),
+  initialDataLoaded: false,
   pendingJoinInvite: null, // { warehouseId, accessKey } parsed from URL ?join=&key=
   globalListeners: [],
   warehouseListeners: []
@@ -31,12 +71,46 @@ export const uiState = {
   highlightedListIds: new Set(),
   highlightStartedAt: new Map(), // Map<id, timestampMs>
   highlightTimers: new Map(),
+<<<<<<< HEAD
   recentLocalMutations: new Map(), // Map<id, expiresAtMs>
   pendingOfflineOps: [] // Array<{ key, type, whId, subcol?, docId?, payload?, fields?, memberUid?, memberEmail?, userUid?, userEmail?, accessKey?, createdOffline?, updatedAt }>
+=======
+  recentLocalMutations: new Map(), // Map<id, { expiresAt: number, minUpdatedAt: number }>
+  warehouseSubListeners: new Map(), // Map<whId, Array<() => void>>
+  hydratedWarehouseIds: new Set(), // Set<whId> hydrated on login / fetch
+  pendingOfflineOps: Array.isArray(initialOfflineOps) ? initialOfflineOps : [] // Array<{ key, type, whId, subcol?, docId?, payload?, fields?, memberUid?, memberEmail?, userUid?, userEmail?, accessKey?, createdOffline?, updatedAt }>
+>>>>>>> origin/main
 };
 
 const HIGHLIGHT_DURATION_MS = 2150;
-const LOCAL_MUTATION_TTL_MS = 5000;
+const LOCAL_MUTATION_TTL_MS = 8000;
+const LOCAL_MUTATION_TS_TOLERANCE_MS = 50;
+
+export function persistOfflineQueue() {
+  writeStorageJson(OFFLINE_QUEUE_STORAGE_KEY, Array.isArray(uiState.pendingOfflineOps) ? uiState.pendingOfflineOps : []);
+}
+
+export function persistCachedAppData() {
+  writeStorageJson(CACHED_DATA_STORAGE_KEY, {
+    warehouses: state.warehouses || [],
+    lists: state.lists || [],
+    items: state.items || [],
+    locations: state.locations || [],
+    globalFields: state.globalFields || [],
+    updatedAt: Date.now()
+  });
+}
+
+export function clearPersistedCachedAppData() {
+  removeStorageKey(CACHED_DATA_STORAGE_KEY);
+}
+
+export function clearActiveWarehouseSelection() {
+  state.activeWarehouseId = null;
+  try {
+    localStorage.removeItem('sp_active_wh');
+  } catch (_) {}
+}
 
 export function getOfflineQueueCount() {
   return Array.isArray(uiState.pendingOfflineOps) ? uiState.pendingOfflineOps.length : 0;
@@ -56,6 +130,10 @@ export function pruneQueueForWarehouseDelete(whId) {
     return false;
   });
 
+<<<<<<< HEAD
+=======
+  persistOfflineQueue();
+>>>>>>> origin/main
   return { hadUnsyncedCreate };
 }
 
@@ -67,6 +145,43 @@ export function enqueueOfflineOp(op) {
     ...op,
     updatedAt: op.updatedAt || Date.now()
   };
+  const nextTs = toOpTs(entry);
+
+  if (entry.type === 'deleteWarehouse' && entry.whId) {
+    const { hadUnsyncedCreate } = pruneQueueForWarehouseDelete(entry.whId);
+    if (entry.key) {
+      uiState.pendingOfflineOps = uiState.pendingOfflineOps.filter(existing => existing.key !== entry.key);
+    }
+    if (hadUnsyncedCreate) {
+      persistOfflineQueue();
+      persistCachedAppData();
+      return;
+    }
+    uiState.pendingOfflineOps.push(entry);
+    persistOfflineQueue();
+    persistCachedAppData();
+    return;
+  }
+
+  if (entry.type === 'deleteSubdoc' && entry.key) {
+    const existingIdx = uiState.pendingOfflineOps.findIndex(existing => existing.key === entry.key);
+    if (existingIdx >= 0) {
+      const existingOp = uiState.pendingOfflineOps[existingIdx];
+      if (toOpTs(existingOp) > nextTs) {
+        return;
+      }
+      uiState.pendingOfflineOps.splice(existingIdx, 1);
+      if (existingOp.type === 'saveSubdoc' && existingOp.createdOffline) {
+        persistOfflineQueue();
+        persistCachedAppData();
+        return;
+      }
+    }
+    uiState.pendingOfflineOps.push(entry);
+    persistOfflineQueue();
+    persistCachedAppData();
+    return;
+  }
 
   if (entry.type === 'deleteWarehouse' && entry.whId) {
     const { hadUnsyncedCreate } = pruneQueueForWarehouseDelete(entry.whId);
@@ -96,10 +211,15 @@ export function enqueueOfflineOp(op) {
   }
 
   if (entry.key) {
-    // Coalesce operations targeting the same entity (last write wins)
     const idx = uiState.pendingOfflineOps.findIndex(existing => existing.key === entry.key);
     if (idx >= 0) {
       const prev = uiState.pendingOfflineOps[idx];
+<<<<<<< HEAD
+=======
+      if (toOpTs(prev) > nextTs) {
+        return;
+      }
+>>>>>>> origin/main
       if (entry.type === 'saveSubdoc' && prev.type === 'saveSubdoc' && prev.createdOffline) {
         entry.createdOffline = true;
       }
@@ -107,30 +227,49 @@ export function enqueueOfflineOp(op) {
     }
   }
   uiState.pendingOfflineOps.push(entry);
+  persistOfflineQueue();
+  persistCachedAppData();
 }
 
 export function clearOfflineQueue() {
   uiState.pendingOfflineOps = [];
+  persistOfflineQueue();
 }
 
-export function markLocalMutation(id) {
+export function markLocalMutation(id, updatedAt = Date.now()) {
   if (!id) return;
-  uiState.recentLocalMutations.set(String(id), Date.now() + LOCAL_MUTATION_TTL_MS);
+  const key = String(id);
+  const now = Date.now();
+  const ts = toTs(updatedAt) || now;
+  const prev = uiState.recentLocalMutations.get(key);
+  const nextMinTs = prev && typeof prev === 'object'
+    ? Math.max(toTs(prev.minUpdatedAt), ts)
+    : ts;
+
+  uiState.recentLocalMutations.set(key, {
+    expiresAt: Math.max(now, nextMinTs) + LOCAL_MUTATION_TTL_MS,
+    minUpdatedAt: nextMinTs
+  });
 }
 
-function consumeRecentLocalMutation(id) {
+export function hasRecentLocalMutation(id, entityUpdatedAt = 0) {
   if (!id) return false;
   const key = String(id);
-  const expiresAt = uiState.recentLocalMutations.get(key);
-  if (!expiresAt) return false;
+  const entry = uiState.recentLocalMutations.get(key);
+  if (!entry) return false;
 
-  if (Date.now() <= expiresAt) {
+  const now = Date.now();
+  const expiresAt = typeof entry === 'object' ? toTs(entry.expiresAt) : toTs(entry);
+  if (now > expiresAt) {
     uiState.recentLocalMutations.delete(key);
-    return true;
+    return false;
   }
 
-  uiState.recentLocalMutations.delete(key);
-  return false;
+  if (typeof entry === 'object' && toTs(entry.minUpdatedAt) > 0 && toTs(entityUpdatedAt) > 0) {
+    return toTs(entityUpdatedAt) <= toTs(entry.minUpdatedAt) + LOCAL_MUTATION_TS_TOLERANCE_MS;
+  }
+
+  return true;
 }
 
 function getItemDiffSignature(item) {
@@ -161,7 +300,6 @@ function replayBlinkOnElement(el, id) {
   const elapsedMs = Math.max(0, Date.now() - startedAt);
   el.classList.remove('sync-blink');
   el.style.animationDelay = '';
-  // Force reflow so Edge restarts the keyframe cleanly
   void el.offsetWidth;
   if (elapsedMs > 0) {
     el.style.animationDelay = `-${elapsedMs}ms`;
@@ -212,12 +350,14 @@ export function syncItemDiffHighlights(nextItemsForWarehouse, whId, onExpire) {
   }
 
   const prevMap = uiState.prevItemSnapshots.get(whId);
+  const nextItemsById = new Map(nextItemsForWarehouse.map(i => [i.id, i]));
   let hasChanges = false;
 
   for (const [id, sig] of nextMap.entries()) {
     const prevSig = prevMap.get(id);
     if (prevSig === undefined || prevSig !== sig) {
-      if (consumeRecentLocalMutation(id)) {
+      const nextItem = nextItemsById.get(id);
+      if (hasRecentLocalMutation(id, nextItem?.updatedAt)) {
         continue;
       }
       uiState.highlightedItemIds.add(id);
@@ -247,12 +387,14 @@ export function syncListDiffHighlights(nextListsForWarehouse, whId, onExpire) {
   }
 
   const prevMap = uiState.prevListSnapshots.get(whId);
+  const nextListsById = new Map(nextListsForWarehouse.map(l => [l.id, l]));
   let hasChanges = false;
 
   for (const [id, sig] of nextMap.entries()) {
     const prevSig = prevMap.get(id);
     if (prevSig === undefined || prevSig !== sig) {
-      if (consumeRecentLocalMutation(id)) {
+      const nextList = nextListsById.get(id);
+      if (hasRecentLocalMutation(id, nextList?.updatedAt)) {
         continue;
       }
       uiState.highlightedListIds.add(id);
@@ -303,12 +445,22 @@ export function escapeHtml(str) {
 }
 
 export function getActiveWarehouse() {
-  if (!state.warehouses.length) return null;
+  if (!Array.isArray(state.warehouses) || !state.warehouses.length) return null;
+  if (!state.activeWarehouseId) {
+    const first = state.warehouses[0];
+    state.activeWarehouseId = first.id;
+    try {
+      localStorage.setItem('sp_active_wh', first.id);
+    } catch (_) {}
+    return first;
+  }
   const matched = state.warehouses.find(w => w.id === state.activeWarehouseId);
   const active = matched || state.warehouses[0];
   if (active && state.activeWarehouseId !== active.id) {
     state.activeWarehouseId = active.id;
-    localStorage.setItem('sp_active_wh', active.id);
+    try {
+      localStorage.setItem('sp_active_wh', active.id);
+    } catch (_) {}
   }
   return active;
 }
@@ -331,7 +483,6 @@ export function parseInviteInput(rawInput) {
   const raw = (rawInput || '').trim();
   if (!raw) return null;
 
-  // Support full share URLs (?join=<whId>&key=<accessKey>)
   if (raw.startsWith('http://') || raw.startsWith('https://') || raw.includes('join=')) {
     try {
       const url = new URL(raw, window.location.origin);
@@ -340,12 +491,9 @@ export function parseInviteInput(rawInput) {
       if (warehouseId && accessKey) {
         return { warehouseId, accessKey };
       }
-    } catch (_) {
-      // Fall through to legacy delimiter check
-    }
+    } catch (_) {}
   }
 
-  // Also support legacy warehouseId::accessKey format
   if (raw.includes('::')) {
     const [warehouseId, accessKey] = raw.split('::').map(s => s.trim());
     if (warehouseId && accessKey) {
@@ -399,15 +547,26 @@ export function ensureValidActiveView() {
   }
 }
 
-export function resetAppDataState() {
+export function resetAppDataState({ clearActiveWarehouse = false, preserveCache = false } = {}) {
   clearDiffTracking();
-  clearOfflineQueue();
-  state.warehouses = [];
-  state.lists = [];
-  state.items = [];
-  state.locations = [];
-  state.globalFields = [];
+  if (!preserveCache) {
+    clearOfflineQueue();
+    clearPersistedCachedAppData();
+  }
+  uiState.warehouseSubListeners.clear();
+  uiState.hydratedWarehouseIds.clear();
+  if (!preserveCache) {
+    state.warehouses = [];
+    state.lists = [];
+    state.items = [];
+    state.locations = [];
+    state.globalFields = [];
+    state.warehousesLoaded = false;
+  }
   state.isSchemaAdmin = false;
-  state.warehousesLoaded = false;
+  state.initialDataLoaded = false;
   state.activeView = 'all';
+  if (clearActiveWarehouse && !preserveCache) {
+    clearActiveWarehouseSelection();
+  }
 }

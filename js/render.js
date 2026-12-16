@@ -8,6 +8,7 @@ import {
   applyActiveSyncHighlightsToDom,
   getOfflineQueueCount
 } from './state.js';
+import { APP_VERSION } from './config.js';
 import { t, formatText, applyTranslations } from './i18n.js';
 
 let onMoveItemToSameListCallback = null;
@@ -66,8 +67,12 @@ function formatItemUnit(unit) {
 }
 
 function isBootSettled() {
+  if (!state.authInitialized) return false;
+  if (!state.currentUser) {
+    return Boolean(state.dbConnectionChecked || !navigator.onLine);
+  }
   if (!navigator.onLine) return true;
-  return Boolean(state.authInitialized && state.dbConnectionChecked);
+  return Boolean(state.dbConnectionChecked && state.initialDataLoaded);
 }
 
 export function setMoveItemToSameListCallback(fn) {
@@ -132,6 +137,27 @@ function canShowGlobalFields() {
   return hasActiveWarehouse() && Boolean(state.isSchemaAdmin);
 }
 
+<<<<<<< HEAD
+=======
+function syncJoinWarehouseVisibility() {
+  const isOnline = Boolean(isUserSignedIn() && state.isDbOnline && navigator.onLine);
+  ['joinWarehouseBtn', 'freshStartJoinBtn'].forEach((id) => {
+    const btn = document.getElementById(id);
+    if (!btn) return;
+    btn.classList.toggle('hidden', !isOnline);
+    btn.disabled = !isOnline;
+  });
+
+  const shareBtn = document.getElementById('shareWarehouseBtn');
+  if (shareBtn) {
+    const hasWh = hasActiveWarehouse();
+    const showShare = Boolean(hasWh && isOnline);
+    shareBtn.classList.toggle('hidden', !showShare);
+    shareBtn.disabled = !showShare;
+  }
+}
+
+>>>>>>> origin/main
 function syncWarehouseHeaderButtonsVisibility() {
   const showWarehouseButtons = hasActiveWarehouse();
   const selectors = [
@@ -214,11 +240,15 @@ function syncInteractiveControlsDisabledState() {
     }
   });
 
+<<<<<<< HEAD
   const joinBtn = document.querySelector('[onclick*="openJoinWarehouseModal"]');
   if (joinBtn) {
     joinBtn.disabled = isSignedOut;
   }
 
+=======
+  syncJoinWarehouseVisibility();
+>>>>>>> origin/main
   syncWarehouseSelectState();
   syncWarehouseHeaderButtonsVisibility();
 
@@ -350,8 +380,22 @@ export function updateAuthUI() {
     if (signedInPanel) signedInPanel.classList.add('hidden');
   }
 
+  renderAppVersion();
   updateDbConnectionUI();
   updateWarehouseBadgeUI();
+}
+
+export function renderAppVersion() {
+  const versionEl = document.getElementById('appVersionFooter');
+  if (!versionEl) return;
+  const normalized = String(APP_VERSION || '').trim();
+  if (!normalized) {
+    versionEl.textContent = '';
+    return;
+  }
+  versionEl.textContent = normalized.startsWith('v') || normalized.startsWith('V')
+    ? normalized
+    : `v${normalized}`;
 }
 
 export function updateWarehouseBadgeUI() {
@@ -487,9 +531,12 @@ export function renderFreshStartState() {
       emptyState.classList.remove('flex');
     }
   }
+
+  syncJoinWarehouseVisibility();
 }
 
 export function renderAll() {
+  renderAppVersion();
   renderWarehouseSelector();
   renderSidebarLists();
   renderLocationFilterDropdown();
@@ -506,12 +553,33 @@ export function renderWarehouseSelector() {
   if (!sel) return;
 
   const warehouses = Array.isArray(state.warehouses) ? state.warehouses : [];
-  sel.innerHTML = warehouses.map(w =>
-    `<option value="${escapeHtml(w.id)}" ${w.id === state.activeWarehouseId ? 'selected' : ''}>${escapeHtml(w.name)}</option>`
-  ).join('');
-
   const wh = getActiveWarehouse();
   const hasWh = Boolean(wh && warehouses.length > 0);
+
+  const nameCounts = new Map();
+  for (const w of warehouses) {
+    const key = (w.name || '').trim().toLowerCase();
+    nameCounts.set(key, (nameCounts.get(key) || 0) + 1);
+  }
+
+  sel.innerHTML = warehouses.map(w => {
+    const key = (w.name || '').trim().toLowerCase();
+    const hasDuplicateName = (nameCounts.get(key) || 0) > 1;
+    const roleTag = hasDuplicateName
+      ? ` (${isWarehouseOwner(w) ? t('ownerBadge') : t('memberBadge')})`
+      : '';
+    return `<option value="${escapeHtml(w.id)}">${escapeHtml(`${w.name}${roleTag}`)}</option>`;
+  }).join('');
+
+  if (hasWh) {
+    sel.value = wh.id;
+    if (sel.value !== wh.id && warehouses[0]) {
+      sel.selectedIndex = 0;
+    }
+  } else {
+    sel.value = '';
+  }
+
   sel.disabled = !hasWh;
   sel.classList.toggle('opacity-50', !hasWh);
   sel.classList.toggle('cursor-not-allowed', !hasWh);
@@ -523,19 +591,16 @@ export function renderWarehouseSelector() {
     renameBtn.classList.toggle('hidden', !canRename);
     renameBtn.title = t('renameWarehouseTooltip');
   }
-  const shareBtn = document.getElementById('shareWarehouseBtn');
-  if (shareBtn) {
-    shareBtn.classList.toggle('hidden', !wh);
-  }
 
-  const delWrap = document.getElementById('deleteWarehouseWrapper');
+  const delBtn = document.getElementById('deleteWarehouseBtn');
   const canDelete = Boolean(wh && owner);
 
-  if (delWrap) {
-    delWrap.classList.toggle('hidden', !canDelete);
-    delWrap.title = t('deleteWarehouseBtn');
+  if (delBtn) {
+    delBtn.classList.toggle('hidden', !canDelete);
+    delBtn.disabled = !canDelete;
   }
 
+  syncJoinWarehouseVisibility();
   updateWarehouseBadgeUI();
 }
 
@@ -603,6 +668,10 @@ export function renderHeaderInfo() {
   }
 
   applyTranslations();
+<<<<<<< HEAD
+=======
+  renderAppVersion();
+>>>>>>> origin/main
   syncWarehouseHeaderButtonsVisibility();
   updateAuthUI();
 }
@@ -985,11 +1054,39 @@ function clearDeleteAccountFormInputs() {
   }
 }
 
+function clearJoinWarehouseFormInputs() {
+  const inviteEl = document.getElementById('joinInviteInput');
+  if (inviteEl) inviteEl.value = '';
+}
+
+function clearWarehouseNameFormInputs() {
+  const nameEl = document.getElementById('warehouseNameInput');
+  const errEl = document.getElementById('warehouseNameError');
+  const submitBtn = document.getElementById('warehouseNameSubmitBtn');
+  if (nameEl) nameEl.value = '';
+  if (errEl) {
+    errEl.textContent = '';
+    errEl.classList.add('hidden');
+  }
+  if (submitBtn) submitBtn.disabled = true;
+}
+
+function clearItemFileInputs() {
+  const photoInput = document.getElementById('itemPhotoInput');
+  const cameraInput = document.getElementById('itemCameraInput');
+  if (photoInput) photoInput.value = '';
+  if (cameraInput) cameraInput.value = '';
+}
+
 export function openModal(id) {
   const el = document.getElementById(id);
   if (!el) return;
   if (id === 'cloudModal') {
     clearAuthFormInputs();
+  } else if (id === 'joinWarehouseModal') {
+    clearJoinWarehouseFormInputs();
+  } else if (id === 'warehouseNameModal') {
+    clearWarehouseNameFormInputs();
   }
   el.classList.remove('hidden');
   el.classList.add('flex');
@@ -1001,11 +1098,18 @@ export function closeModal(id) {
   if (!el) return;
   el.classList.add('hidden');
   el.classList.remove('flex');
+
   if (id === 'cloudModal') {
     clearAuthFormInputs();
     syncInteractiveControlsDisabledState();
   } else if (id === 'deleteAccountModal') {
     clearDeleteAccountFormInputs();
+  } else if (id === 'joinWarehouseModal') {
+    clearJoinWarehouseFormInputs();
+  } else if (id === 'warehouseNameModal') {
+    clearWarehouseNameFormInputs();
+  } else if (id === 'itemModal') {
+    clearItemFileInputs();
   }
 }
 

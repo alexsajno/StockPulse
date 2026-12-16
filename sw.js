@@ -1,4 +1,9 @@
+<<<<<<< HEAD
 const CACHE_NAME = 'stockpulse-v7';
+=======
+const DEFAULT_APP_VERSION = 'v1';
+const CACHE_PREFIX = 'stockpulse-';
+>>>>>>> origin/main
 const APP_SHELL = [
   './',
   './index.html',
@@ -15,22 +20,58 @@ const APP_SHELL = [
   './js/render.js'
 ];
 
+async function getAppVersion() {
+  try {
+    const res = await fetch('./js/config.js', { cache: 'no-store' });
+    if (res.ok) {
+      const text = await res.text();
+      const match = text.match(/export\s+const\s+APP_VERSION\s*=\s*['"`]([^'"`]+)['"`]/);
+      if (match && match[1]) return match[1].trim();
+    }
+  } catch (_) {
+    // Fallback if offline or fetch fails
+  }
+  return DEFAULT_APP_VERSION;
+}
+
+async function getCacheName() {
+  const version = await getAppVersion();
+  return `${CACHE_PREFIX}${version}`;
+}
+
+async function cleanupOldCaches(activeCacheName) {
+  const keys = await caches.keys();
+  await Promise.all(
+    keys
+      .filter((key) => key.startsWith(CACHE_PREFIX) && key !== activeCacheName)
+      .map((key) => caches.delete(key))
+  );
+}
+
 self.addEventListener('install', (event) => {
   self.skipWaiting();
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL))
+    getCacheName().then(async (cacheName) => {
+      const cache = await caches.open(cacheName);
+      await Promise.all(
+        APP_SHELL.map(async (url) => {
+          const req = new Request(url, { cache: 'no-store' });
+          const res = await fetch(req);
+          if (res.ok) {
+            await cache.put(url, res);
+          }
+        })
+      );
+      await cleanupOldCaches(cacheName);
+    })
   );
 });
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(
-        keys
-          .filter((key) => key !== CACHE_NAME)
-          .map((key) => caches.delete(key))
-      )
-    ).then(() => self.clients.claim())
+    getCacheName()
+      .then((cacheName) => cleanupOldCaches(cacheName))
+      .then(() => self.clients.claim())
   );
 });
 
@@ -39,33 +80,46 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return;
 
-  // Network-first for page navigations so HTML/entry updates aren't stuck on old cached pages
-  if (event.request.mode === 'navigate') {
+  const isAppAsset =
+    event.request.mode === 'navigate' ||
+    /\.(?:html|js|css|json|webmanifest)$/.test(url.pathname);
+
+  // Network-first (bypassing browser HTTP cache) for HTML, JS, CSS, and manifest
+  if (isAppAsset) {
     event.respondWith(
-      fetch(event.request)
-        .then((response) => {
+      fetch(new Request(event.request, { cache: 'no-store' }))
+        .then(async (response) => {
           if (response && response.ok) {
+            const cacheName = await getCacheName();
             const copy = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put('./index.html', copy));
+            const cache = await caches.open(cacheName);
+            await cache.put(event.request, copy);
+            if (event.request.mode === 'navigate') {
+              await cache.put('./index.html', response.clone());
+            }
+            await cleanupOldCaches(cacheName);
           }
           return response;
         })
-        .catch(() => caches.match(event.request).then((res) => res || caches.match('./index.html')))
+        .catch(async () => {
+          const cached = await caches.match(event.request);
+          return cached || caches.match('./index.html');
+        })
     );
     return;
   }
 
-  // Cache-first with network fallback & runtime cache population for static assets
+  // Cache-first for static icons/images
   event.respondWith(
-    caches.match(event.request).then((cached) => {
+    caches.match(event.request).then(async (cached) => {
       if (cached) return cached;
-      return fetch(event.request).then((response) => {
-        if (response && response.status === 200 && response.type === 'basic') {
-          const copy = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
-        }
-        return response;
-      });
+      const response = await fetch(event.request);
+      if (response && response.status === 200 && response.type === 'basic') {
+        const cacheName = await getCacheName();
+        const copy = response.clone();
+        caches.open(cacheName).then((cache) => cache.put(event.request, copy));
+      }
+      return response;
     })
   );
 });

@@ -1,0 +1,19 @@
+# Executables (including standalone Tailwind CLI binaries)
+*.exe
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/settings.json
+.idea/
+*.swp
+*.swo
+
+# Logs & temporary files
+*.log
+*.tmp
+
+# Node dependencies
+node_modules/
+# dist/
