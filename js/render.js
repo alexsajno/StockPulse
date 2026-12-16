@@ -581,12 +581,12 @@ export function renderWarehouseSelector() {
     renameBtn.title = t('renameWarehouseTooltip');
   }
 
-  const delWrap = document.getElementById('deleteWarehouseWrapper');
+  const delBtn = document.getElementById('deleteWarehouseBtn');
   const canDelete = Boolean(wh && owner);
 
-  if (delWrap) {
-    delWrap.classList.toggle('hidden', !canDelete);
-    delWrap.title = t('deleteWarehouseBtn');
+  if (delBtn) {
+    delBtn.classList.toggle('hidden', !canDelete);
+    delBtn.disabled = !canDelete;
   }
 
   syncJoinWarehouseVisibility();
