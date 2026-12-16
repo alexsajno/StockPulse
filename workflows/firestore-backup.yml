@@ -1,0 +1,75 @@
+name: Firestore Backup
+
+on:
+  schedule:
+    - cron: "15 8 * * *"
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout main (runs backup script)
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: scripts/package-lock.json
+
+      - name: Install backup script dependencies
+        working-directory: scripts
+        run: npm ci
+
+      - name: Run Firestore full JSON export
+        working-directory: scripts
+        env:
+          FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
+          FIREBASE_AUTH_DOMAIN: ${{ secrets.FIREBASE_AUTH_DOMAIN }}
+          FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
+          FIREBASE_STORAGE_BUCKET: ${{ secrets.FIREBASE_STORAGE_BUCKET }}
+          FIREBASE_MESSAGING_SENDER_ID: ${{ secrets.FIREBASE_MESSAGING_SENDER_ID }}
+          FIREBASE_APP_ID: ${{ secrets.FIREBASE_APP_ID }}
+          FIREBASE_BACKUP_EMAIL: ${{ secrets.FIREBASE_BACKUP_EMAIL }}
+          FIREBASE_BACKUP_PASSWORD: ${{ secrets.FIREBASE_BACKUP_PASSWORD }}
+          FIRESTORE_COLLECTIONS: ${{ vars.FIRESTORE_COLLECTIONS }}
+          BACKUP_RETENTION_DAYS: "14"
+          BACKUP_DIR: ../backups
+        run: node backup-firestore.mjs
+
+      - name: Push JSON snapshot to clean backups branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          # Move generated JSON files outside the repo temporarily
+          mkdir -p /tmp/firestore-backups
+          cp -r backups/. /tmp/firestore-backups/
+
+          # Reset working tree and switch to backups branch
+          git reset --hard
+          git clean -fd
+          git fetch origin backups
+          git checkout -B backups origin/backups
+
+          # Restore workflow from main + new backup files
+          mkdir -p .github/workflows backups
+          git checkout origin/main -- .github/workflows/daily-firestore-backup.yml
+          cp -r /tmp/firestore-backups/. backups/
+
+          git add .github/workflows/daily-firestore-backup.yml backups/
+          if git diff --staged --quiet; then
+            echo "No backup changes to commit."
+            exit 0
+          fi
+
+          git commit -m "chore(backup): daily Firestore export $(date -u +%F)"
+          git push origin backups
