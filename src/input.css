@@ -20,10 +20,19 @@
   -webkit-tap-highlight-color: transparent;
 }
 
+html,
+body {
+  overscroll-behavior-x: none;
+}
+
 body {
   font-family: 'Inter', 'Heebo', system-ui, sans-serif;
   background-color: #f8fafc;
   color: #0f172a;
+}
+
+main {
+  overscroll-behavior-x: none;
 }
 
 ::-webkit-scrollbar {
@@ -89,7 +98,8 @@ html[dir="rtl"] select {
 .warehouse-swipe-stage {
   transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
   will-change: transform, opacity;
-  touch-action: pan-y;
+  touch-action: pan-y pinch-zoom;
+  overscroll-behavior-x: none;
 }
 
 .warehouse-swipe-stage.swiping {

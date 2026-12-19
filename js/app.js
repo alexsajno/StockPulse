@@ -251,8 +251,8 @@ function bindWarehouseSwipeGesture() {
     const dy = e.touches[0].clientY - startY;
 
     if (!isHorizontal) {
-      if (Math.abs(dx) < 12 && Math.abs(dy) < 12) return;
-      if (Math.abs(dx) > Math.abs(dy) * 1.35) {
+      if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
+      if (Math.abs(dx) > Math.abs(dy) * 1.25) {
         isHorizontal = true;
         stage.classList.add('swiping');
       } else {
@@ -261,11 +261,14 @@ function bindWarehouseSwipeGesture() {
       }
     }
 
+    if (e.cancelable) e.preventDefault();
     deltaX = dx;
-    const clamped = Math.max(-96, Math.min(96, deltaX * 0.45));
+
+    const stageWidth = stage.clientWidth || window.innerWidth || 360;
+    const clamped = Math.max(-stageWidth * 0.45, Math.min(stageWidth * 0.45, deltaX));
     stage.style.transform = `translate3d(${clamped}px, 0, 0)`;
-    stage.style.opacity = String(Math.max(0.86, 1 - Math.abs(clamped) / 380));
-  }, { passive: true });
+    stage.style.opacity = String(Math.max(0.72, 1 - Math.abs(clamped) / (stageWidth * 1.2)));
+  }, { passive: false });
 
   const finishSwipe = async () => {
     if (!tracking) return;
@@ -278,7 +281,7 @@ function bindWarehouseSwipeGesture() {
     resetStageTransform(stage);
     if (!wasHorizontal) return;
 
-    const threshold = 68;
+    const threshold = 64;
     if (Math.abs(finalDeltaX) < threshold) return;
 
     const warehouses = state.warehouses || [];
@@ -289,8 +292,6 @@ function bindWarehouseSwipeGesture() {
     if (currentIdx < 0) return;
 
     const isRtl = document.documentElement.dir === 'rtl';
-    // In LTR: swipe left (-dx) -> next warehouse; swipe right (+dx) -> prev warehouse
-    // In RTL: swipe right (+dx) -> next warehouse; swipe left (-dx) -> prev warehouse
     const moveForward = isRtl ? finalDeltaX > 0 : finalDeltaX < 0;
     const nextIdx = moveForward
       ? (currentIdx + 1) % warehouses.length

@@ -542,15 +542,15 @@ export function renderWarehouseSwipeTabs() {
         aria-selected="${isActive ? 'true' : 'false'}"
         data-wh-tab-id="${escapeHtml(wh.id)}"
         onclick="switchWarehouse('${escapeHtml(wh.id)}')"
-        class="warehouse-tab-btn shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition ${
+        class="warehouse-tab-btn shrink-0 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold leading-none transition ${
           isActive
             ? 'bg-brand-600 text-white shadow-sm'
             : 'bg-slate-100 text-slate-600 hover:bg-slate-200 hover:text-slate-900'
         }"
       >
-        <span class="truncate max-w-[10rem]">${escapeHtml(wh.name)}</span>
+        <span class="truncate max-w-[10rem] leading-none">${escapeHtml(wh.name)}</span>
         ${alertCount > 0 ? `
-          <span class="px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
+          <span class="inline-flex items-center justify-center min-w-[1.125rem] h-[1.125rem] px-1 rounded-full text-[10px] font-bold leading-none self-center ${
             isActive ? 'bg-white text-rose-600' : 'bg-rose-500 text-white'
           }">${alertCount}</span>
         ` : ''}
