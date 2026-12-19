@@ -1,0 +1,188 @@
+{
+  "backupSchemaVersion": 1,
+  "app": "StockPulse",
+  "projectId": "stockpulse-d76da",
+  "createdAt": "2026-12-19T07:31:19.621Z",
+  "stats": {
+    "collectionCount": 8,
+    "documentCount": 14,
+    "databaseSizeBytes": 2864,
+    "databaseSizeMB": 0.0027
+  },
+  "collections": {
+    "meta": {
+      "globalFields": {
+        "data": {
+          "fields": [],
+          "updatedAt": 1797324645302
+        }
+      },
+      "schemaAdmins": {
+        "data": {
+          "adminEmails": [
+            "alexsajno6@gmail.com",
+            "alexsajno.tkd@gmail.com"
+          ]
+        }
+      }
+    },
+    "users": {
+      "lBp3liejtPWHEtg7SaW2N9zXmI22": {
+        "data": {
+          "displayName": "",
+          "email": "alexsajno@hotmail.com",
+          "lastSeenAt": 1797260020473,
+          "uid": "lBp3liejtPWHEtg7SaW2N9zXmI22"
+        }
+      },
+      "oithTMNeOlX53Pcrz0j44uaGHb92": {
+        "data": {
+          "displayName": "Alex Sajnovetzky",
+          "email": "alexsajno6@gmail.com",
+          "lastSeenAt": 1797259995836,
+          "uid": "oithTMNeOlX53Pcrz0j44uaGHb92"
+        }
+      }
+    },
+    "warehouses": {
+      "wh_mxoty23c_ie6ps9": {
+        "data": {
+          "accessKey": "SP-Y5RH-73U5",
+          "cloudSynced": true,
+          "id": "wh_mxoty23c_ie6ps9",
+          "memberEmails": [
+            "alexsajno6@gmail.com",
+            "alexsajno@hotmail.com"
+          ],
+          "memberUids": [
+            "oithTMNeOlX53Pcrz0j44uaGHb92",
+            "XICeZpKg1kTvGY3Myi116DOinpl1"
+          ],
+          "name": "בדיקות",
+          "ownerUid": "oithTMNeOlX53Pcrz0j44uaGHb92",
+          "updatedAt": 1797399302032
+        },
+        "subcollections": {
+          "items": {
+            "itm_mxoys8lg_u30vbq": {
+              "data": {
+                "customValues": {},
+                "description": "",
+                "id": "itm_mxoys8lg_u30vbq",
+                "listId": "lst_mxoytye4_wz9eb8",
+                "location": "Main Shelf",
+                "minQuantity": 2,
+                "name": "item1",
+                "photo": null,
+                "quantity": 2,
+                "unit": "pcs",
+                "updatedAt": 1797519571893,
+                "warehouseId": "wh_mxoty23c_ie6ps9"
+              }
+            },
+            "itm_mxpqmj1n_1h0sf7": {
+              "data": {
+                "customValues": {},
+                "description": "",
+                "id": "itm_mxpqmj1n_1h0sf7",
+                "listId": "lst_mxoytye4_wz9eb8",
+                "location": "Main Shelf",
+                "minQuantity": 3,
+                "name": "item1 (Copy)",
+                "photo": null,
+                "quantity": 5,
+                "unit": "pcs",
+                "updatedAt": 1797437605431,
+                "warehouseId": "wh_mxoty23c_ie6ps9"
+              }
+            },
+            "itm_mxpqr98k_mg7nix": {
+              "data": {
+                "customValues": {},
+                "description": "",
+                "id": "itm_mxpqr98k_mg7nix",
+                "listId": "lst_mxoytye4_wz9eb8",
+                "location": "Main Shelf",
+                "minQuantity": 2,
+                "name": "item1 (Copy)",
+                "photo": null,
+                "quantity": 5,
+                "unit": "pcs",
+                "updatedAt": 1797402023300,
+                "warehouseId": "wh_mxoty23c_ie6ps9"
+              }
+            }
+          },
+          "lists": {
+            "lst_mxoty23c_bdf4mc": {
+              "data": {
+                "id": "lst_mxoty23c_bdf4mc",
+                "name": "General Inventory",
+                "updatedAt": 1797346913731,
+                "warehouseId": "wh_mxoty23c_ie6ps9"
+              }
+            },
+            "lst_mxoytye4_wz9eb8": {
+              "data": {
+                "id": "lst_mxoytye4_wz9eb8",
+                "name": "Second Inventory",
+                "updatedAt": 1797355119964,
+                "warehouseId": "wh_mxoty23c_ie6ps9"
+              }
+            }
+          },
+          "locations": {
+            "loc_mxoty23c_aevvxz": {
+              "data": {
+                "id": "loc_mxoty23c_aevvxz",
+                "name": "Main Shelf",
+                "updatedAt": 1797399374754,
+                "warehouseId": "wh_mxoty23c_ie6ps9"
+              }
+            }
+          }
+        }
+      },
+      "wh_mxp7ax0c_fv1v9x": {
+        "data": {
+          "accessKey": "SP-FIQ9-7ZJD",
+          "cloudSynced": true,
+          "id": "wh_mxp7ax0c_fv1v9x",
+          "memberEmails": [
+            "shachar1424@gmail.com",
+            "alexsajno6@gmail.com"
+          ],
+          "memberUids": [
+            "QYmUxM9JGaMqUPpiKjnCty0w3P42",
+            "oithTMNeOlX53Pcrz0j44uaGHb92"
+          ],
+          "name": "מחסן",
+          "ownerUid": "QYmUxM9JGaMqUPpiKjnCty0w3P42",
+          "updatedAt": 1797369929227
+        },
+        "subcollections": {
+          "lists": {
+            "lst_mxp7ax0c_oh9oyl": {
+              "data": {
+                "id": "lst_mxp7ax0c_oh9oyl",
+                "name": "מלאי כללי",
+                "updatedAt": 1797369862279,
+                "warehouseId": "wh_mxp7ax0c_fv1v9x"
+              }
+            }
+          },
+          "locations": {
+            "loc_mxp7ax0c_75gv6s": {
+              "data": {
+                "id": "loc_mxp7ax0c_75gv6s",
+                "name": "מדף ראשי",
+                "updatedAt": 1797369863622,
+                "warehouseId": "wh_mxp7ax0c_fv1v9x"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
