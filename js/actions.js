@@ -1820,6 +1820,11 @@ function processImportedJsonFile(file) {
         return;
       }
 
+      const whName = wh.name || '';
+      if (!confirm(formatText('importConfirmWarning', { warehouse: whName }))) {
+        return;
+      }
+
       const targetWhId = wh.id;
       const nowTs = Date.now();
 
@@ -1946,10 +1951,13 @@ function processImportedJsonFile(file) {
       syncWarehouseSubcollectionsIfOnline();
       renderAll();
 
+      const toastKey = skippedCount > 0 ? 'importItemsSkippedMsg' : 'importItemsSuccessMsg';
       showToast(
-        skippedCount > 0
-          ? `Imported ${addedItems.length} items (${skippedCount} skipped as duplicates)`
-          : `Imported ${addedItems.length} items`,
+        formatText(toastKey, {
+          count: addedItems.length,
+          skipped: skippedCount,
+          warehouse: whName
+        }),
         'success'
       );
     } catch (err) {

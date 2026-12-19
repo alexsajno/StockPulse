@@ -281,7 +281,9 @@ export const I18N = {
     sortCountDesc: "Count: High–Low",
     sortAlphaAsc: "Name: A–Z",
     sortAlphaDesc: "Name: Z–A",
-    importConfirmWarning: "Warning: Importing will completely override the {warehouse} warehouse — all existing lists, items, and shelving in this warehouse will be deleted and replaced with the imported data. Continue?",
+    importConfirmWarning: "Warning: Import items from this file into {warehouse}? Existing lists, items, and shelving will be kept, and items with the exact same name will be skipped.",
+    importItemsSuccessMsg: "Imported {count} items into {warehouse}.",
+    importItemsSkippedMsg: "Imported {count} items into {warehouse} ({skipped} skipped as duplicates).",
     loadingApp: "Loading StockPulse..."
   },
   he: {
@@ -566,7 +568,9 @@ export const I18N = {
     sortCountDesc: "כמות: גבוה–נמוך",
     sortAlphaAsc: "שם: א–ת",
     sortAlphaDesc: "שם: ת–א",
-    importConfirmWarning: "אזהרה: הייבוא ידרוס לחלוטין את המחסן {warehouse} — כל הרשימות, הפריטים והמדפים הקיימים במחסן זה יימחקו ויוחלפו בנתונים המיובאים. להמשיך?",
+    importConfirmWarning: "אזהרה: לייבא פריטים מקובץ זה אל {warehouse}? הרשימות, הפריטים והמדפים הקיימים יישמרו, ופריטים עם אותו שם בדיוק ידולגו.",
+    importItemsSuccessMsg: "יובאו {count} פריטים אל {warehouse}.",
+    importItemsSkippedMsg: "יובאו {count} פריטים אל {warehouse} ({skipped} דולגו ככפולים).",
     loadingApp: "טוען את StockPulse..."
   },
   es: {
@@ -851,7 +855,9 @@ export const I18N = {
     sortCountDesc: "Cantidad: Mayor–Menor",
     sortAlphaAsc: "Nombre: A–Z",
     sortAlphaDesc: "Nombre: Z–A",
-    importConfirmWarning: "Advertencia: La importación sobrescribirá por completo el almacén {warehouse} — todas las listas, artículos y estantes existentes en este almacén se eliminarán y reemplazarán por los datos importados. ¿Continuar?",
+    importConfirmWarning: "Advertencia: ¿Importar artículos de este archivo en {warehouse}? Las listas, artículos y estanterías existentes se mantendrán, y los artículos con el mismo nombre exacto se omitirán.",
+    importItemsSuccessMsg: "Se importaron {count} artículos en {warehouse}.",
+    importItemsSkippedMsg: "Se importaron {count} artículos en {warehouse} ({skipped} omitidos por duplicados).",
     loadingApp: "Cargando StockPulse..."
   },
   fr: {
@@ -1136,7 +1142,9 @@ export const I18N = {
     sortCountDesc: "Quantité : Décroissant",
     sortAlphaAsc: "Nom : A–Z",
     sortAlphaDesc: "Nom : Z–A",
-    importConfirmWarning: "Attention : L'importation remplacera complètement l'entrepôt {warehouse} — toutes les listes, articles et étagères existants dans cet entrepôt seront supprimés et remplacés par les données importées. Continuer ?",
+    importConfirmWarning: "Avertissement : Importer les articles de ce fichier dans {warehouse} ? Les listes, articles et étagères existants seront conservés, et les articles portant exactement le même nom seront ignorés.",
+    importItemsSuccessMsg: "{count} articles importés dans {warehouse}.",
+    importItemsSkippedMsg: "{count} articles importés dans {warehouse} ({skipped} ignorés car en double).",
     loadingApp: "Chargement de StockPulse..."
   },
   ru: {
@@ -1421,7 +1429,9 @@ export const I18N = {
     sortCountDesc: "Кол-во: По убыванию",
     sortAlphaAsc: "Имя: А–Я",
     sortAlphaDesc: "Имя: Я–А",
-    importConfirmWarning: "Внимание: Импорт полностью перезапишет склад {warehouse} — все существующие списки, товары и полки на этом складе будут удалены и заменены импортированными данными. Продолжить?",
+    importConfirmWarning: "Предупреждение: Импортировать товары из этого файла в {warehouse}? Существующие списки, товары и стеллажи будут сохранены, а товары с точно таким же названием будут пропущены.",
+    importItemsSuccessMsg: "Импортировано товаров: {count} в «{warehouse}».",
+    importItemsSkippedMsg: "Импортировано товаров: {count} в «{warehouse}» (пропущено дубликатов: {skipped}).",
     loadingApp: "Загрузка StockPulse..."
   }
 };
