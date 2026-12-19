@@ -1754,10 +1754,6 @@ export function exportJsonBackup() {
   const payload = {
     exportedAt: new Date().toISOString(),
     app: 'StockPulse',
-    warehouse: {
-      id: wh.id,
-      name: wh.name
-    },
     lists: state.lists.filter(l => l.warehouseId === whId),
     items: state.items.filter(i => i.warehouseId === whId),
     locations: state.locations.filter(l => l.warehouseId === whId),
@@ -1811,96 +1807,116 @@ function processImportedJsonFile(file) {
   const reader = new FileReader();
   reader.onload = async (ev) => {
     if (!requireSignedIn()) return;
+    const wh = getActiveWarehouse();
+    if (!wh) {
+      showToast(t('noWarehouseSelectedTitle'), 'error');
+      return;
+    }
+
     try {
       const data = JSON.parse(ev.target.result);
-      if (!data.warehouse || !Array.isArray(data.items) || !data.warehouse.name || !data.warehouse.name.trim()) {
+      if (!Array.isArray(data.items)) {
         showToast(t('invalidWarehouseFileError'), 'error');
         return;
       }
 
-      const importedName = data.warehouse.name.trim();
-      const existingWh = state.warehouses.find(
-        w => (w.name || '').trim().toLowerCase() === importedName.toLowerCase()
-      );
-
-      if (existingWh && !isWarehouseOwner(existingWh)) {
-        showToast(t('ownerOnlyOverrideError'), 'error');
-        return;
-      }
-
-      if (existingWh && !confirm(formatText('importConfirmWarning', { warehouse: importedName }))) {
-        return;
-      }
-
-      const user = state.currentUser;
-      const isOverride = Boolean(existingWh);
-      const targetWhId = isOverride ? existingWh.id : uid('wh');
+      const targetWhId = wh.id;
       const nowTs = Date.now();
 
-      if (isOverride) {
-        const oldLists = state.lists.filter(l => l.warehouseId === targetWhId);
-        const oldItems = state.items.filter(i => i.warehouseId === targetWhId);
-        const oldLocs = state.locations.filter(i => i.warehouseId === targetWhId);
+      // 1. Merge Lists (reuse by exact trimmed name, create missing)
+      const existingLists = state.lists.filter(l => l.warehouseId === targetWhId);
+      const listByName = new Map(
+        existingLists.map(l => [(l.name || '').trim(), l])
+      );
+      const importedListIdToTargetId = new Map();
+      const addedLists = [];
 
-        for (const l of oldLists) await deleteSubcollectionDoc(targetWhId, 'lists', l.id);
-        for (const it of oldItems) await deleteSubcollectionDoc(targetWhId, 'items', it.id);
-        for (const loc of oldLocs) await deleteSubcollectionDoc(targetWhId, 'locations', loc.id);
-      }
+      for (const l of (data.lists || [])) {
+        const listName = (l.name || '').trim();
+        if (!listName) continue;
 
-      const whDoc = isOverride
-        ? {
-            ...existingWh,
-            name: importedName,
-            updatedAt: nowTs
-          }
-        : {
-            id: targetWhId,
-            name: importedName,
-            accessKey: generateAccessKey(),
-            ownerUid: user.uid,
-            memberUids: [user.uid],
-            memberEmails: user.email ? [user.email] : [],
-            cloudSynced: !isOfflineNow(),
+        let targetList = listByName.get(listName);
+        if (!targetList) {
+          targetList = {
+            ...l,
+            id: uid('lst'),
+            warehouseId: targetWhId,
+            name: listName,
             updatedAt: nowTs
           };
-
-      await saveWarehouseDoc(whDoc);
-
-      const nextLists = [];
-      for (const l of (data.lists || [])) {
-        const listDoc = {
-          ...l,
-          id: isOverride && l.id ? l.id : uid('lst'),
-          warehouseId: targetWhId,
-          updatedAt: nowTs
-        };
-        await saveSubcollectionDoc(targetWhId, 'lists', listDoc);
-        nextLists.push(listDoc);
+          markLocalMutation(targetList.id, nowTs);
+          await saveSubcollectionDoc(targetWhId, 'lists', targetList);
+          listByName.set(listName, targetList);
+          addedLists.push(targetList);
+        }
+        if (l.id) importedListIdToTargetId.set(l.id, targetList.id);
       }
 
-      const nextItems = [];
-      for (const it of (data.items || [])) {
-        const itemDoc = {
-          ...it,
-          id: isOverride && it.id ? it.id : uid('itm'),
-          warehouseId: targetWhId,
-          updatedAt: nowTs
-        };
-        await saveSubcollectionDoc(targetWhId, 'items', itemDoc);
-        nextItems.push(itemDoc);
-      }
+      // Fallback list if an imported item has no matching listId
+      const fallbackListId =
+        existingLists[0]?.id ||
+        addedLists[0]?.id ||
+        '';
 
-      const nextLocs = [];
+      // 2. Merge Locations / Shelving (reuse by exact trimmed name, create missing)
+      const existingLocs = state.locations.filter(loc => loc.warehouseId === targetWhId);
+      const locNameSet = new Set(
+        existingLocs.map(loc => (loc.name || '').trim())
+      );
+      const addedLocs = [];
+
       for (const loc of (data.locations || [])) {
+        const locName = (loc.name || '').trim();
+        if (!locName || locNameSet.has(locName)) continue;
+
         const locDoc = {
           ...loc,
-          id: isOverride && loc.id ? loc.id : uid('loc'),
-          warehouseId: targetWhId
+          id: uid('loc'),
+          warehouseId: targetWhId,
+          name: locName
         };
         await saveSubcollectionDoc(targetWhId, 'locations', locDoc);
-        nextLocs.push(locDoc);
+        locNameSet.add(locName);
+        addedLocs.push(locDoc);
       }
 
+      // 3. Append Items (skip exact name matches)
+      const existingItemNames = new Set(
+        state.items
+          .filter(i => i.warehouseId === targetWhId)
+          .map(i => (i.name || '').trim())
+      );
+
+      const addedItems = [];
+      let skippedCount = 0;
+
+      for (const it of data.items) {
+        const itemName = (it.name || '').trim();
+        if (!itemName || existingItemNames.has(itemName)) {
+          skippedCount++;
+          continue;
+        }
+
+        const resolvedListId =
+          importedListIdToTargetId.get(it.listId) || fallbackListId;
+
+        const itemDoc = {
+          ...it,
+          id: uid('itm'),
+          warehouseId: targetWhId,
+          listId: resolvedListId,
+          name: itemName,
+          updatedAt: nowTs
+        };
+
+        markLocalMutation(itemDoc.id, nowTs);
+        if (resolvedListId) markLocalMutation(resolvedListId, nowTs);
+        await saveSubcollectionDoc(targetWhId, 'items', itemDoc);
+        existingItemNames.add(itemName);
+        addedItems.push(itemDoc);
+      }
+
+      // 4. Global Fields Schema (unchanged)
       const importedFields = data.globalFields || data.customFields;
       if (state.isSchemaAdmin && Array.isArray(importedFields)) {
         const existingMap = new Map((state.globalFields || []).map(f => [f.id, f]));
@@ -1919,26 +1935,21 @@ function processImportedJsonFile(file) {
         state.globalFields = mergedFields;
       }
 
+      // 5. Local state update & UI refresh
       if (isOfflineNow()) {
-        state.warehouses = isOverride
-          ? state.warehouses.map(w => (w.id === targetWhId ? whDoc : w))
-          : [...state.warehouses, whDoc];
-        state.lists = [...state.lists.filter(l => l.warehouseId !== targetWhId), ...nextLists];
-        state.items = [...state.items.filter(i => i.warehouseId !== targetWhId), ...nextItems];
-        state.locations = [...state.locations.filter(l => l.warehouseId !== targetWhId), ...nextLocs];
-        state.warehousesLoaded = true;
+        state.lists = [...state.lists, ...addedLists];
+        state.locations = [...state.locations, ...addedLocs];
+        state.items = [...state.items, ...addedItems];
       }
 
       persistCachedAppData();
-      state.activeWarehouseId = targetWhId;
-      localStorage.setItem('sp_active_wh', targetWhId);
       syncWarehouseSubcollectionsIfOnline();
       renderAll();
 
       showToast(
-        isOverride
-          ? formatText('warehouseOverriddenMsg', { warehouse: importedName })
-          : formatText('warehouseImportedAddedMsg', { warehouse: importedName }),
+        skippedCount > 0
+          ? `Imported ${addedItems.length} items (${skippedCount} skipped as duplicates)`
+          : `Imported ${addedItems.length} items`,
         'success'
       );
     } catch (err) {
