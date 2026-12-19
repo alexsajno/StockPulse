@@ -643,17 +643,27 @@ export function renderHeaderInfo() {
   const whTitleEl = document.getElementById('viewWarehouseTitle');
   const listSubEl = document.getElementById('viewListSubtitle');
 
-  whTitleEl.textContent = wh ? wh.name : t('noWarehouseSelectedTitle');
+  if (whTitleEl) {
+    if (wh) {
+      whTitleEl.removeAttribute('data-i18n');
+      whTitleEl.textContent = wh.name;
+    } else {
+      whTitleEl.setAttribute('data-i18n', 'noWarehouseSelectedTitle');
+      whTitleEl.textContent = t('noWarehouseSelectedTitle');
+    }
+  }
 
-  if (!wh) {
-    listSubEl.textContent = t('createOrJoinPromptSubtitle');
-  } else if (state.activeView === 'alerts') {
-    listSubEl.textContent = t('allLowStock');
-  } else if (state.activeView === 'all') {
-    listSubEl.textContent = t('allWarehouseItems');
-  } else {
-    const lst = state.lists.find(l => l.id === state.activeView);
-    listSubEl.textContent = lst ? lst.name : '';
+  if (listSubEl) {
+    if (!wh) {
+      listSubEl.textContent = t('createOrJoinPromptSubtitle');
+    } else if (state.activeView === 'alerts') {
+      listSubEl.textContent = t('allLowStock');
+    } else if (state.activeView === 'all') {
+      listSubEl.textContent = t('allWarehouseItems');
+    } else {
+      const lst = state.lists.find(l => l.id === state.activeView);
+      listSubEl.textContent = lst ? lst.name : '';
+    }
   }
 
   applyTranslations();
