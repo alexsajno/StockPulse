@@ -550,7 +550,7 @@ export function renderWarehouseSwipeTabs() {
       >
         <span class="truncate max-w-[10rem] leading-none">${escapeHtml(wh.name)}</span>
         ${alertCount > 0 ? `
-          <span class="inline-flex items-center justify-center min-w-[1.125rem] h-[1.125rem] px-1 rounded-full text-[10px] font-bold leading-none self-center ${
+          <span class="warehouse-tab-badge inline-grid place-items-center min-w-[1.125rem] h-[1.125rem] px-1 rounded-full text-[10px] font-bold leading-none tabular-nums ${
             isActive ? 'bg-white text-rose-600' : 'bg-rose-500 text-white'
           }">${alertCount}</span>
         ` : ''}
