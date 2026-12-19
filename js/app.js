@@ -1,4 +1,5 @@
 import { applyTranslations } from './i18n.js';
+import { state, uiState, getActiveWarehouse } from './state.js';
 import {
   initFirebase,
   signInWithGoogle,
@@ -143,7 +144,6 @@ const globalHandlers = {
   signOutFirebase
 };
 
-// Expose handlers immediately so inline HTML handlers are always defined
 Object.assign(window, globalHandlers);
 setMoveItemToSameListCallback(moveItemToSameWarehouseList);
 
@@ -158,7 +158,6 @@ function activateWaitingWorker(registration) {
 function registerServiceWorker() {
   if (!('serviceWorker' in navigator)) return;
 
-  // Only reload when an existing SW is replaced by a new active controller
   let refreshing = false;
   navigator.serviceWorker.addEventListener('controllerchange', () => {
     if (refreshing) return;
@@ -174,7 +173,6 @@ function registerServiceWorker() {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('./sw.js')
       .then((reg) => {
-        // Trigger a fresh check against the server on load
         reg.update().catch(() => {});
 
         if (reg.waiting && navigator.serviceWorker.controller) {
@@ -198,6 +196,129 @@ function registerServiceWorker() {
   });
 }
 
+function hasOpenModal() {
+  return Boolean(document.querySelector('.modal-backdrop.flex, #lightboxModal.flex'));
+}
+
+function isSidebarOpen() {
+  const bd = document.getElementById('sidebarBackdrop');
+  return Boolean(bd && !bd.classList.contains('hidden'));
+}
+
+function isSwipeIgnoredTarget(target) {
+  if (!target || !(target instanceof Element)) return false;
+  return Boolean(
+    target.closest(
+      'button, a, input, select, textarea, label, [role="tab"], [draggable="true"], .warehouse-tabs-strip'
+    )
+  );
+}
+
+function resetStageTransform(stage) {
+  if (!stage) return;
+  stage.classList.remove('swiping');
+  stage.style.transform = '';
+  stage.style.opacity = '';
+}
+
+function bindWarehouseSwipeGesture() {
+  const stage = document.getElementById('workspaceBody');
+  if (!stage || stage.dataset.boundSwipe === '1') return;
+  stage.dataset.boundSwipe = '1';
+
+  let startX = 0;
+  let startY = 0;
+  let tracking = false;
+  let isHorizontal = false;
+  let deltaX = 0;
+
+  stage.addEventListener('touchstart', (e) => {
+    if (uiState.draggedItemId || hasOpenModal() || isSidebarOpen()) return;
+    if (!state.currentUser || !Array.isArray(state.warehouses) || state.warehouses.length <= 1) return;
+    if (isSwipeIgnoredTarget(e.target)) return;
+    if (!e.touches || e.touches.length !== 1) return;
+
+    startX = e.touches[0].clientX;
+    startY = e.touches[0].clientY;
+    deltaX = 0;
+    tracking = true;
+    isHorizontal = false;
+  }, { passive: true });
+
+  stage.addEventListener('touchmove', (e) => {
+    if (!tracking || !e.touches || e.touches.length !== 1) return;
+    const dx = e.touches[0].clientX - startX;
+    const dy = e.touches[0].clientY - startY;
+
+    if (!isHorizontal) {
+      if (Math.abs(dx) < 12 && Math.abs(dy) < 12) return;
+      if (Math.abs(dx) > Math.abs(dy) * 1.35) {
+        isHorizontal = true;
+        stage.classList.add('swiping');
+      } else {
+        tracking = false;
+        return;
+      }
+    }
+
+    deltaX = dx;
+    const clamped = Math.max(-96, Math.min(96, deltaX * 0.45));
+    stage.style.transform = `translate3d(${clamped}px, 0, 0)`;
+    stage.style.opacity = String(Math.max(0.86, 1 - Math.abs(clamped) / 380));
+  }, { passive: true });
+
+  const finishSwipe = async () => {
+    if (!tracking) return;
+    tracking = false;
+    const wasHorizontal = isHorizontal;
+    const finalDeltaX = deltaX;
+    isHorizontal = false;
+    deltaX = 0;
+
+    resetStageTransform(stage);
+    if (!wasHorizontal) return;
+
+    const threshold = 68;
+    if (Math.abs(finalDeltaX) < threshold) return;
+
+    const warehouses = state.warehouses || [];
+    const activeWh = getActiveWarehouse();
+    if (!activeWh || warehouses.length <= 1) return;
+
+    const currentIdx = warehouses.findIndex(w => w.id === activeWh.id);
+    if (currentIdx < 0) return;
+
+    const isRtl = document.documentElement.dir === 'rtl';
+    // In LTR: swipe left (-dx) -> next warehouse; swipe right (+dx) -> prev warehouse
+    // In RTL: swipe right (+dx) -> next warehouse; swipe left (-dx) -> prev warehouse
+    const moveForward = isRtl ? finalDeltaX > 0 : finalDeltaX < 0;
+    const nextIdx = moveForward
+      ? (currentIdx + 1) % warehouses.length
+      : (currentIdx - 1 + warehouses.length) % warehouses.length;
+
+    const targetWh = warehouses[nextIdx];
+    if (!targetWh || targetWh.id === activeWh.id) return;
+
+    if (uiState.isSwitchingWarehouse) return;
+    uiState.isSwitchingWarehouse = true;
+    try {
+      await switchWarehouse(targetWh.id);
+    } finally {
+      setTimeout(() => {
+        uiState.isSwitchingWarehouse = false;
+      }, 180);
+    }
+  };
+
+  stage.addEventListener('touchend', finishSwipe, { passive: true });
+  stage.addEventListener('touchcancel', () => {
+    tracking = false;
+    isHorizontal = false;
+    deltaX = 0;
+    resetStageTransform(stage);
+  }, { passive: true });
+}
+
 function bindDirectListeners() {
   const loginBtn = document.getElementById('headerLoginBtn');
   if (loginBtn && !loginBtn.dataset.boundLoginClick) {
@@ -207,6 +328,7 @@ function bindDirectListeners() {
       openCloudModal();
     });
   }
+  bindWarehouseSwipeGesture();
 }
 
 document.addEventListener('DOMContentLoaded', () => {

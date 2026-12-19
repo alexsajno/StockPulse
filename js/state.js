@@ -42,10 +42,10 @@ export const state = {
   lists: Array.isArray(initialCachedData?.lists) ? initialCachedData.lists : [],
   items: Array.isArray(initialCachedData?.items) ? initialCachedData.items : [],
   locations: Array.isArray(initialCachedData?.locations) ? initialCachedData.locations : [],
-  globalFields: Array.isArray(initialCachedData?.globalFields) ? initialCachedData.globalFields : [], // Application-level [{ id, name, type, mandatory }]
+  globalFields: Array.isArray(initialCachedData?.globalFields) ? initialCachedData.globalFields : [],
   shelfSortDir: localStorage.getItem('sp_shelf_sort') || 'nameAsc',
   activeWarehouseId: localStorage.getItem('sp_active_wh') || null,
-  activeView: 'all', // 'all' | 'alerts' | listId
+  activeView: 'all',
   currentUser: null,
   authInitialized: false,
   dbConnectionChecked: false,
@@ -53,7 +53,7 @@ export const state = {
   isSchemaAdmin: false,
   warehousesLoaded: Boolean(Array.isArray(initialCachedData?.warehouses) && initialCachedData.warehouses.length > 0),
   initialDataLoaded: false,
-  pendingJoinInvite: null, // { warehouseId, accessKey } parsed from URL ?join=&key=
+  pendingJoinInvite: null,
   globalListeners: [],
   warehouseListeners: []
 };
@@ -64,17 +64,18 @@ export const uiState = {
   currentItemPhotoBase64: null,
   movingItemId: null,
   draggedItemId: null,
-  shelvingDraft: [], // [{ id, warehouseId, name, originalName, isNew }]
-  prevItemSnapshots: null, // Map<whId, Map<itemId, signature>>
-  prevListSnapshots: null, // Map<whId, Map<listId, signature>>
+  isSwitchingWarehouse: false,
+  shelvingDraft: [],
+  prevItemSnapshots: null,
+  prevListSnapshots: null,
   highlightedItemIds: new Set(),
   highlightedListIds: new Set(),
-  highlightStartedAt: new Map(), // Map<id, timestampMs>
+  highlightStartedAt: new Map(),
   highlightTimers: new Map(),
-  recentLocalMutations: new Map(), // Map<id, { expiresAt: number, minUpdatedAt: number }>
-  warehouseSubListeners: new Map(), // Map<whId, Array<() => void>>
-  hydratedWarehouseIds: new Set(), // Set<whId> hydrated on login / fetch
-  pendingOfflineOps: Array.isArray(initialOfflineOps) ? initialOfflineOps : [] // Array<{ key, type, whId, subcol?, docId?, payload?, fields?, memberUid?, memberEmail?, userUid?, userEmail?, accessKey?, createdOffline?, updatedAt }>
+  recentLocalMutations: new Map(),
+  warehouseSubListeners: new Map(),
+  hydratedWarehouseIds: new Set(),
+  pendingOfflineOps: Array.isArray(initialOfflineOps) ? initialOfflineOps : []
 };
 
 const HIGHLIGHT_DURATION_MS = 2150;

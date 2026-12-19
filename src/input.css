@@ -13,7 +13,6 @@
   --color-brand-900: #312e81;
 }
 
-/* Your custom CSS rules below */
 *,
 *::before,
 *::after {
@@ -43,6 +42,15 @@ body {
 
 ::-webkit-scrollbar-thumb:hover {
   background: #94a3b8;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }
 
 /* Visually and interactively lock protected UI sections when signed out or offline */
@@ -75,6 +83,22 @@ select {
 
 html[dir="rtl"] select {
   background-position: left 0.7rem center;
+}
+
+/* WhatsApp-style warehouse swipe stage & tab strip */
+.warehouse-swipe-stage {
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
+  will-change: transform, opacity;
+  touch-action: pan-y;
+}
+
+.warehouse-swipe-stage.swiping {
+  transition: none;
+}
+
+.warehouse-tabs-strip {
+  scroll-behavior: smooth;
+  -webkit-overflow-scrolling: touch;
 }
 
 /* Swipe-to-delete card container */

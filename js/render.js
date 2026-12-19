@@ -115,7 +115,6 @@ export function updateDbConnectionUI() {
     statusLabel.className = `truncate font-medium ${online ? 'text-emerald-300' : 'text-rose-300'}`;
   }
 
-  // Keep main page enabled while signed in offline; never show blocking overlay
   if (offlineOverlay) {
     offlineOverlay.classList.add('hidden');
     offlineOverlay.classList.remove('flex');
@@ -196,13 +195,13 @@ function syncInteractiveControlsDisabledState() {
   const isOffline = !(state.isDbOnline && navigator.onLine);
   const signedIn = isUserSignedIn();
   const isSignedOut = !signedIn;
-  // Lock workspace only when signed out; when signed in, keep main page enabled even offline
   const shouldDisableWorkspace = isSignedOut;
 
   const lockTargets = [
     document.getElementById('workspaceBody'),
     document.getElementById('sidebarLockedSections'),
-    document.getElementById('sidebarTransferGroup')
+    document.getElementById('sidebarTransferGroup'),
+    document.getElementById('warehouseSwipeBar')
   ];
 
   lockTargets.forEach((el) => {
@@ -211,7 +210,6 @@ function syncInteractiveControlsDisabledState() {
     el.classList.toggle('ui-locked', shouldDisableWorkspace);
   });
 
-  // Keep #mobileMenuBtn interactive so mobile users can open the drawer
   const mobileMenuBtn = document.getElementById('mobileMenuBtn');
   if (mobileMenuBtn) {
     mobileMenuBtn.disabled = false;
@@ -246,7 +244,6 @@ function syncInteractiveControlsDisabledState() {
     langSelect.disabled = false;
   }
 
-  // Always keep Login button and sign-in/reset controls enabled when signed out
   const loginBtn = document.getElementById('headerLoginBtn');
   if (loginBtn) {
     loginBtn.disabled = false;
@@ -258,8 +255,6 @@ function syncInteractiveControlsDisabledState() {
     signedOutHeroBtn.disabled = false;
   }
 
-  // Inside account modal: keep sign-in / register / reset-password enabled;
-  // only disable Sign Out and Delete Account when offline while signed in
   document.querySelectorAll('#cloudModal button, #cloudModal input, #cloudModal summary').forEach((el) => {
     const onclickAttr = el.getAttribute('onclick') || '';
     const isSignedInAccountDestructiveAction =
@@ -459,14 +454,8 @@ export function updateWarehouseBadgeUI() {
     }
 
     const rows = hasAlignedUids
-      ? memberEmails.map((email, idx) => ({
-          uid: memberUids[idx],
-          email
-        }))
-      : memberUids.map((uidVal, idx) => ({
-          uid: uidVal,
-          email: memberEmails[idx] || uidVal
-        }));
+      ? memberEmails.map((email, idx) => ({ uid: memberUids[idx], email }))
+      : memberUids.map((uidVal, idx) => ({ uid: uidVal, email: memberEmails[idx] || uidVal }));
 
     membersList.innerHTML = rows
       .map(entry => {
@@ -524,9 +513,61 @@ export function renderFreshStartState() {
   syncJoinWarehouseVisibility();
 }
 
+export function renderWarehouseSwipeTabs() {
+  const bar = document.getElementById('warehouseSwipeBar');
+  const tabsEl = document.getElementById('warehouseSwipeTabs');
+  if (!bar || !tabsEl) return;
+
+  const warehouses = Array.isArray(state.warehouses) ? state.warehouses : [];
+  const activeWh = getActiveWarehouse();
+
+  if (!isUserSignedIn() || warehouses.length <= 1 || !activeWh) {
+    bar.classList.add('hidden');
+    tabsEl.innerHTML = '';
+    return;
+  }
+
+  bar.classList.remove('hidden');
+
+  tabsEl.innerHTML = warehouses.map((wh) => {
+    const isActive = wh.id === activeWh.id;
+    const alertCount = state.items.filter(
+      i => i.warehouseId === wh.id && Number(i.quantity) <= Number(i.minQuantity)
+    ).length;
+
+    return `
+      <button
+        type="button"
+        role="tab"
+        aria-selected="${isActive ? 'true' : 'false'}"
+        data-wh-tab-id="${escapeHtml(wh.id)}"
+        onclick="switchWarehouse('${escapeHtml(wh.id)}')"
+        class="warehouse-tab-btn shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition ${
+          isActive
+            ? 'bg-brand-600 text-white shadow-sm'
+            : 'bg-slate-100 text-slate-600 hover:bg-slate-200 hover:text-slate-900'
+        }"
+      >
+        <span class="truncate max-w-[10rem]">${escapeHtml(wh.name)}</span>
+        ${alertCount > 0 ? `
+          <span class="px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
+            isActive ? 'bg-white text-rose-600' : 'bg-rose-500 text-white'
+          }">${alertCount}</span>
+        ` : ''}
+      </button>
+    `;
+  }).join('');
+
+  const activeTab = tabsEl.querySelector(`[data-wh-tab-id="${CSS.escape(activeWh.id)}"]`);
+  if (activeTab) {
+    activeTab.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+  }
+}
+
 export function renderAll() {
   renderAppVersion();
   renderWarehouseSelector();
+  renderWarehouseSwipeTabs();
   renderSidebarLists();
   renderLocationFilterDropdown();
   renderHeaderInfo();
@@ -855,19 +896,15 @@ export function renderItems() {
               <button type="button" onclick="openItemModal('${escapeHtml(item.id)}')" title="${escapeHtml(t('editItemTooltip'))}" aria-label="${escapeHtml(t('editItemTooltip'))}" class="p-1 rounded-lg text-slate-500 hover:text-brand-600 hover:bg-slate-100 shrink-0 transition">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
               </button>
-
               <button type="button" onclick="duplicateItem('${escapeHtml(item.id)}')" title="${escapeHtml(t('duplicateItemTooltip'))}" aria-label="${escapeHtml(t('duplicateItemTooltip'))}" class="p-1 rounded-lg text-slate-500 hover:text-brand-600 hover:bg-slate-100 shrink-0 transition">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><rect x="4" y="4" width="12" height="12" rx="2"/></svg>
               </button>
-
               <button type="button" onclick="openMoveModal('${escapeHtml(item.id)}')" title="${escapeHtml(t('moveItemTooltip'))}" aria-label="${escapeHtml(t('moveItemTooltip'))}" class="p-1 rounded-lg text-slate-500 hover:text-brand-600 hover:bg-slate-100 shrink-0 transition">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"/></svg>
               </button>
-
               <button type="button" onclick="copySingleItemGrocery('${escapeHtml(item.id)}')" title="${escapeHtml(t('copyItemTooltip'))}" aria-label="${escapeHtml(t('copyItemTooltip'))}" class="p-1 rounded-lg text-slate-500 hover:text-brand-600 hover:bg-slate-100 shrink-0 transition">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3"/></svg>
               </button>
-
               <button type="button" onclick="deleteItemWithUndo('${escapeHtml(item.id)}')" title="${escapeHtml(t('deleteItemTooltip'))}" aria-label="${escapeHtml(t('deleteItemTooltip'))}" class="p-1 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 shrink-0 transition">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
               </button>
