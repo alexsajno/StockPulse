@@ -209,7 +209,7 @@ function isSwipeIgnoredTarget(target) {
   if (!target || !(target instanceof Element)) return false;
   return Boolean(
     target.closest(
-      'button, a, input, select, textarea, label, [role="tab"], [draggable="true"], .warehouse-tabs-strip'
+      'button, a, input, select, textarea, label, [role="tab"], .warehouse-tabs-strip'
     )
   );
 }
