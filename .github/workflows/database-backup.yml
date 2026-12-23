@@ -72,8 +72,9 @@ jobs:
           fi
 
           mkdir -p backups
+          rm -rf backups/*
           cp -r /tmp/firestore-backups/. backups/
-          git add backups/
+          git add -A backups/
 
           if git diff --cached --quiet; then
             echo "No backup file changes to commit."

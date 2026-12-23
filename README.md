@@ -41,4 +41,5 @@ The workflow in `.github/workflows/daily-backup.yml` runs daily (`02:00 UTC`) an
 - `backup_interval_hours` (default: `24`) — Minimum hours between backups (compared against `backups/backup-meta.json`). Set to `0` to disable interval skipping.
 - `interval_grace_minutes` (default: `45`) — Tolerance window for `>= 12h` intervals so minor GitHub Actions cron jitter does not skip a daily run.
 - `max_capacity_mb` (default: `900`) — Maximum allowed serialized database size in MiB. If the database reaches or exceeds this threshold, the backup is skipped without writing or committing files.
+- `max_backups` (default: `3`) — Maximum number of daily backup JSON files kept in `backups_dir`. When a new backup is created, the oldest excess file(s) are removed before committing.
 - `backups_dir` (default: `"backups"`) — Target directory where backup JSON files and `backup-meta.json` are stored.

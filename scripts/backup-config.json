@@ -2,5 +2,6 @@
   "backup_interval_hours": 24,
   "interval_grace_minutes": 45,
   "max_capacity_mb": 100,
+  "max_backups": 3,
   "backups_dir": "backups"
 }

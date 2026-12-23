@@ -8,6 +8,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const REPO_ROOT = path.resolve(__dirname, '..');
 const CONFIG_PATH = path.join(__dirname, 'backup-config.json');
+const BACKUP_FILE_PATTERN = /^stockpulse-backup-\d{4}-\d{2}-\d{2}\.json$/;
 
 function loadConfig() {
   if (!fs.existsSync(CONFIG_PATH)) {
@@ -30,6 +31,11 @@ function loadConfig() {
     raw.max_capacity_mb,
     'max_capacity_mb'
   );
+  const maxBackups = parseNumberEnv(
+    process.env.MAX_BACKUPS,
+    raw.max_backups ?? 3,
+    'max_backups'
+  );
   const backupsDirRel = (process.env.BACKUPS_DIR || raw.backups_dir || 'backups').trim();
 
   if (backupIntervalHours < 0) {
@@ -41,12 +47,16 @@ function loadConfig() {
   if (maxCapacityMb <= 0) {
     throw new Error('max_capacity_mb must be > 0');
   }
+  if (!Number.isInteger(maxBackups) || maxBackups < 1) {
+    throw new Error('max_backups must be an integer >= 1');
+  }
 
   return {
     backupIntervalHours,
     intervalGraceMinutes,
     maxCapacityMb,
     maxCapacityBytes: Math.floor(maxCapacityMb * 1024 * 1024),
+    maxBackups,
     backupsDirRel,
     backupsDirAbs: path.resolve(REPO_ROOT, backupsDirRel)
   };
@@ -103,7 +113,7 @@ function findLastBackupTimestamp(backupsDirAbs) {
 
   const files = fs
     .readdirSync(backupsDirAbs)
-    .filter((name) => /^stockpulse-backup-\d{4}-\d{2}-\d{2}\.json$/.test(name))
+    .filter((name) => BACKUP_FILE_PATTERN.test(name))
     .sort();
 
   if (files.length === 0) return null;
@@ -283,12 +293,32 @@ async function exportCollectionRecursive(collectionRef, stats) {
   return result;
 }
 
+export function pruneOldBackups(backupsDirAbs, maxBackups) {
+  if (!fs.existsSync(backupsDirAbs)) return [];
+
+  const files = fs
+    .readdirSync(backupsDirAbs)
+    .filter((name) => BACKUP_FILE_PATTERN.test(name))
+    .sort();
+
+  if (files.length <= maxBackups) {
+    return [];
+  }
+
+  const toDelete = files.slice(0, files.length - maxBackups);
+  for (const fileName of toDelete) {
+    fs.unlinkSync(path.join(backupsDirAbs, fileName));
+  }
+
+  return toDelete;
+}
+
 async function main() {
   const config = loadConfig();
   const forceBackup = String(process.env.FORCE_BACKUP || '').toLowerCase() === 'true';
 
   console.log(
-    `StockPulse Backup Config -> backup_interval_hours=${config.backupIntervalHours}, max_capacity_mb=${config.maxCapacityMb}, backups_dir=${config.backupsDirRel}, force_backup=${forceBackup}`
+    `StockPulse Backup Config -> backup_interval_hours=${config.backupIntervalHours}, max_capacity_mb=${config.maxCapacityMb}, max_backups=${config.maxBackups}, backups_dir=${config.backupsDirRel}, force_backup=${forceBackup}`
   );
 
   const intervalCheck = checkBackupInterval(config, forceBackup);
@@ -365,6 +395,13 @@ async function main() {
   fs.mkdirSync(config.backupsDirAbs, { recursive: true });
   fs.writeFileSync(backupFileAbs, `${JSON.stringify(backupPayload, null, 2)}\n`, 'utf8');
 
+  const prunedBackups = pruneOldBackups(config.backupsDirAbs, config.maxBackups);
+  if (prunedBackups.length > 0) {
+    console.log(
+      `Pruned ${prunedBackups.length} old backup(s) (keeping latest ${config.maxBackups}): ${prunedBackups.join(', ')}`
+    );
+  }
+
   const metaPayload = {
     lastBackupAt: now.toISOString(),
     lastBackupFile: backupFileRel,
@@ -374,6 +411,7 @@ async function main() {
     databaseSizeBytes,
     databaseSizeMB,
     maxCapacityMB: config.maxCapacityMb,
+    maxBackups: config.maxBackups,
     backupIntervalHours: config.backupIntervalHours
   };
   fs.writeFileSync(
@@ -386,15 +424,23 @@ async function main() {
   setGitHubOutput('backup_created', 'true');
   setGitHubOutput('backup_date', dateStr);
   setGitHubOutput('backup_file', backupFileRel);
+  setGitHubOutput('pruned_backups', prunedBackups.join(','));
   setGitHubOutput('database_size_mb', databaseSizeMB);
   setGitHubOutput('document_count', stats.documentCount);
 
+  const prunedSummaryLine =
+    prunedBackups.length > 0
+      ? `\n- **Pruned old backups (limit ${config.maxBackups}):** ${prunedBackups.map((name) => `\`${name}\``).join(', ')}`
+      : '';
   appendStepSummary(
-    `### StockPulse Daily Backup Completed\n- **Backup file:** \`${backupFileRel}\`\n- **Collections:** ${stats.collectionCount}\n- **Documents:** ${stats.documentCount}\n- **Database size:** ${databaseSizeMB} MB / ${config.maxCapacityMb} MB (${usagePct}%)`
+    `### StockPulse Daily Backup Completed\n- **Backup file:** \`${backupFileRel}\`\n- **Collections:** ${stats.collectionCount}\n- **Documents:** ${stats.documentCount}\n- **Database size:** ${databaseSizeMB} MB / ${config.maxCapacityMb} MB (${usagePct}%)${prunedSummaryLine}`
   );
 }
 
-main().catch((err) => {
-  console.error('Backup failed:', err);
-  process.exit(1);
-});
+const isMain = process.argv[1] && path.resolve(process.argv[1]) === __filename;
+if (isMain) {
+  main().catch((err) => {
+    console.error('Backup failed:', err);
+    process.exit(1);
+  });
+}
