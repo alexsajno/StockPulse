@@ -14,8 +14,32 @@ import {
   openModal,
   closeModal,
   toggleSidebar,
-  setMoveItemToSameListCallback
+  setMoveItemToSameListCallback,
+  setTodoUiSyncCallback
 } from './render.js';
+import {
+  setTodoLinkChangeCallback,
+  syncTodoUiState,
+  toggleMicrosoftTodoLink,
+  handleMicrosoftOAuthCallback,
+  openSendToTodoWizard,
+  closeSendToTodoWizard,
+  todoSetWarehouseFilter,
+  todoToggleAlertSelection,
+  todoSelectAllAlerts,
+  todoClearAllAlerts,
+  todoGoToStep2,
+  todoBackToStep1,
+  todoSetListFilter,
+  todoRefreshTasks,
+  todoOnComboInput,
+  todoOnComboFocus,
+  todoOnComboBlur,
+  todoSelectTask,
+  todoClearTask,
+  todoExecuteReopen,
+  todoRetryFailedItem
+} from './todo-wizard.js';
 import {
   changeLanguage,
   toggleFooterMenu,
@@ -141,11 +165,31 @@ const globalHandlers = {
   signInWithGoogle,
   emailSignIn,
   resetPassword: sendPasswordReset,
-  signOutFirebase
+  signOutFirebase,
+  toggleMicrosoftTodoLink,
+  openSendToTodoWizard,
+  closeSendToTodoWizard,
+  todoSetWarehouseFilter,
+  todoToggleAlertSelection,
+  todoSelectAllAlerts,
+  todoClearAllAlerts,
+  todoGoToStep2,
+  todoBackToStep1,
+  todoSetListFilter,
+  todoRefreshTasks,
+  todoOnComboInput,
+  todoOnComboFocus,
+  todoOnComboBlur,
+  todoSelectTask,
+  todoClearTask,
+  todoExecuteReopen,
+  todoRetryFailedItem
 };
 
 Object.assign(window, globalHandlers);
 setMoveItemToSameListCallback(moveItemToSameWarehouseList);
+setTodoUiSyncCallback(syncTodoUiState);
+setTodoLinkChangeCallback(() => renderAll());
 
 const SW_RELOAD_GUARD_KEY = 'stockpulse_sw_reloaded';
 
@@ -354,6 +398,7 @@ function bootstrap() {
   checkEnvironmentWarnings();
   applyTranslations();
   renderAll();
+  handleMicrosoftOAuthCallback();
   initFirebase();
 }
 

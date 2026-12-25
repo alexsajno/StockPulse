@@ -10,3 +10,11 @@ export const EMBEDDED_FIREBASE_CONFIG = {
 export const APP_VERSION = '1.0.6';
 export const GLOBAL_SCHEMA_ID = 'app_global_fields';
 export const MAX_PHOTO_DATA_URL_LENGTH = 350000; // ~260 KB binary safety cap well below Firestore 1 MiB doc limit
+
+// Microsoft Entra ID (Azure AD) SPA app registration config for stateless Microsoft To Do integration.
+// Set clientId to your Azure App Registration's Application (client) ID (SPA platform, redirect URI = app origin/path).
+export const MICROSOFT_TODO_CONFIG = {
+  clientId: '',
+  tenant: 'common',
+  scopes: ['Tasks.ReadWrite']
+};

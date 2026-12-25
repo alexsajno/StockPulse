@@ -671,6 +671,10 @@ export async function signOutFirebase() {
   state.initialDataLoaded = true;
   clearAuthInputs({ includeEmail: true });
   clearJoinWarehouseInput();
+  try {
+    sessionStorage.removeItem('sp_ms_todo_session_v1');
+    sessionStorage.removeItem('sp_ms_todo_pkce_v1');
+  } catch (_) {}
   closeModal('cloudModal');
   renderAll();
   try {

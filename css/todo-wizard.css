@@ -1,0 +1,222 @@
+/* Scoped styles for the stateless Send to To Do wizard and entry buttons */
+
+.todo-link-btn {
+  background-color: #2564cf;
+  border-color: #2564cf;
+  color: #ffffff;
+}
+
+.todo-link-btn:hover:not(:disabled) {
+  background-color: #1e54b3;
+  border-color: #1e54b3;
+}
+
+.todo-link-btn.todo-linked {
+  background-color: #1a4ea8;
+  border-color: #1a4ea8;
+}
+
+.todo-entry-btn {
+  width: 2rem;
+  height: 2rem;
+  border-radius: 0.5rem;
+  border: 1px solid #334155;
+  background-color: #1e293b;
+  color: #60a5fa;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: background-color 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+}
+
+.todo-entry-btn:hover:not(:disabled) {
+  background-color: #334155;
+  border-color: #475569;
+  color: #93c5fd;
+}
+
+.todo-entry-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.todo-stepper {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.todo-step-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.25rem 0.625rem;
+  border-radius: 9999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #64748b;
+  background-color: #f1f5f9;
+  border: 1px solid #e2e8f0;
+  white-space: nowrap;
+}
+
+.todo-step-pill.is-active {
+  color: #ffffff;
+  background-color: #2564cf;
+  border-color: #2564cf;
+}
+
+.todo-step-pill.is-done {
+  color: #065f46;
+  background-color: #ecfdf5;
+  border-color: #a7f3d0;
+}
+
+.todo-step-sep {
+  color: #94a3b8;
+  font-size: 0.75rem;
+  user-select: none;
+}
+
+.todo-alert-row {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 0.75rem;
+  background-color: #ffffff;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.todo-alert-row:hover {
+  background-color: #f8fafc;
+  border-color: #cbd5e1;
+}
+
+.todo-match-card {
+  border: 1px solid #e2e8f0;
+  border-radius: 0.75rem;
+  background-color: #ffffff;
+  padding: 0.75rem;
+}
+
+.todo-combo-wrap {
+  position: relative;
+  flex: 1 1 14rem;
+  min-width: 0;
+}
+
+.todo-combo-input {
+  width: 100%;
+  border: 1px solid #cbd5e1;
+  border-radius: 0.625rem;
+  padding: 0.45rem 2rem 0.45rem 0.75rem;
+  font-size: 0.875rem;
+  background-color: #ffffff;
+  color: #0f172a;
+}
+
+html[dir="rtl"] .todo-combo-input {
+  padding: 0.45rem 0.75rem 0.45rem 2rem;
+}
+
+.todo-combo-input:focus {
+  outline: none;
+  border-color: #2564cf;
+}
+
+.todo-combo-clear {
+  position: absolute;
+  top: 50%;
+  inset-inline-end: 0.4rem;
+  transform: translateY(-50%);
+  width: 1.4rem;
+  height: 1.4rem;
+  border-radius: 9999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.95rem;
+  line-height: 1;
+  color: #64748b;
+  background: transparent;
+}
+
+.todo-combo-clear:hover {
+  background-color: #e2e8f0;
+  color: #0f172a;
+}
+
+.todo-combo-menu {
+  position: absolute;
+  top: calc(100% + 0.25rem);
+  inset-inline: 0;
+  z-index: 40;
+  max-height: 12rem;
+  overflow-y: auto;
+  background-color: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 0.625rem;
+  box-shadow: 0 10px 25px rgba(15, 23, 42, 0.14);
+}
+
+.todo-combo-option {
+  width: 100%;
+  text-align: start;
+  padding: 0.5rem 0.75rem;
+  font-size: 0.875rem;
+  color: #0f172a;
+  display: block;
+  background: transparent;
+  cursor: pointer;
+}
+
+.todo-combo-option:hover,
+.todo-combo-option.is-selected {
+  background-color: #eff6ff;
+  color: #1d4ed8;
+}
+
+.todo-primary-btn {
+  background-color: #2564cf;
+  color: #ffffff;
+  border: 1px solid #2564cf;
+  border-radius: 0.75rem;
+  padding: 0.5rem 1rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  transition: background-color 0.15s ease, opacity 0.15s ease;
+}
+
+.todo-primary-btn:hover:not(:disabled) {
+  background-color: #1e54b3;
+}
+
+.todo-primary-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.todo-open-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.45rem 0.75rem;
+  border-radius: 0.625rem;
+  border: 1px solid #bfdbfe;
+  background-color: #eff6ff;
+  color: #1d4ed8;
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background-color 0.15s ease;
+}
+
+.todo-open-link:hover {
+  background-color: #dbeafe;
+}

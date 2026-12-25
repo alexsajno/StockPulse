@@ -12,6 +12,7 @@ import { APP_VERSION } from './config.js';
 import { t, formatText, applyTranslations } from './i18n.js';
 
 let onMoveItemToSameListCallback = null;
+let onTodoUiSyncCallback = null;
 let toastDismissTimer = null;
 
 const FIELD_TYPE_I18N_KEYS = {
@@ -77,6 +78,10 @@ function isBootSettled() {
 
 export function setMoveItemToSameListCallback(fn) {
   onMoveItemToSameListCallback = fn;
+}
+
+export function setTodoUiSyncCallback(fn) {
+  onTodoUiSyncCallback = fn;
 }
 
 export function checkEnvironmentWarnings() {
@@ -273,6 +278,10 @@ function syncInteractiveControlsDisabledState() {
   if (fieldsBtn) {
     fieldsBtn.classList.toggle('hidden', !showFields);
     fieldsBtn.disabled = !signedIn || !showFields;
+  }
+
+  if (typeof onTodoUiSyncCallback === 'function') {
+    onTodoUiSyncCallback({ signedIn, isOnline: Boolean(signedIn && state.isDbOnline && navigator.onLine) });
   }
 }
 

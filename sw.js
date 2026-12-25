@@ -6,6 +6,7 @@ const APP_SHELL = [
   './manifest.webmanifest',
   './icons/icon.svg',
   './css/styles.css',
+  './css/todo-wizard.css',
   './js/app.js',
   './js/config.js',
   './js/state.js',
@@ -13,7 +14,8 @@ const APP_SHELL = [
   './js/db.js',
   './js/firebase-sync.js',
   './js/actions.js',
-  './js/render.js'
+  './js/render.js',
+  './js/todo-wizard.js'
 ];
 
 async function getAppVersion() {
