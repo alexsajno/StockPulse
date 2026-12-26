@@ -14,7 +14,7 @@ export const MAX_PHOTO_DATA_URL_LENGTH = 350000; // ~260 KB binary safety cap we
 // Microsoft Entra ID (Azure AD) SPA app registration config for stateless Microsoft To Do integration.
 // Set clientId to your Azure App Registration's Application (client) ID (SPA platform, redirect URI = app origin/path).
 export const MICROSOFT_TODO_CONFIG = {
-  clientId: '',
+  clientId: '2af7cf9a-6f9a-41fe-aef4-60b69d7d2102',
   tenant: 'common',
   scopes: ['Tasks.ReadWrite']
 };
