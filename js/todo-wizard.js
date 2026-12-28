@@ -7,6 +7,8 @@ const MS_TODO_SESSION_KEY = 'sp_ms_todo_session_v1';
 const MS_TODO_PKCE_KEY = 'sp_ms_todo_pkce_v1';
 const MS_TODO_HOME_URL = 'https://to-do.live.com/tasks/';
 const GRAPH_BASE_URL = 'https://graph.microsoft.com/v1.0';
+const GRAPH_CONCURRENCY = 3;
+const GRAPH_MAX_429_RETRIES = 2;
 
 const UNIT_KEY_MAP = {
   pcs: 'unitPcs',
@@ -133,9 +135,10 @@ function getMicrosoftTenant() {
 }
 
 function getMicrosoftScopes() {
-  const scopes = Array.isArray(MICROSOFT_TODO_CONFIG?.scopes) && MICROSOFT_TODO_CONFIG.scopes.length > 0
-    ? MICROSOFT_TODO_CONFIG.scopes
-    : ['Tasks.ReadWrite'];
+  const scopes =
+    Array.isArray(MICROSOFT_TODO_CONFIG?.scopes) && MICROSOFT_TODO_CONFIG.scopes.length > 0
+      ? MICROSOFT_TODO_CONFIG.scopes
+      : ['Tasks.ReadWrite'];
   return scopes.join(' ');
 }
 
@@ -235,12 +238,10 @@ export async function handleMicrosoftOAuthCallback() {
     return;
   }
 
-  // Only consume callbacks that match our stored OAuth state
   if (!returnedState || returnedState !== pkce.state) {
     return;
   }
 
-  // Clean OAuth parameters from the URL bar without reloading
   try {
     const cleanUrl = new URL(window.location.href);
     ['code', 'state', 'session_state', 'error', 'error_description'].forEach((k) => {
@@ -406,12 +407,19 @@ function formatAlertSummaryHtml(item) {
   `;
 }
 
-function buildTaskOpenUrl(taskId) {
+function buildTaskOpenUrl(listId, taskId) {
   if (!taskId) return MS_TODO_HOME_URL;
+  if (listId) {
+    return `https://to-do.live.com/tasks/id/${encodeURIComponent(listId)}/${encodeURIComponent(taskId)}/details`;
+  }
   return `https://to-do.live.com/tasks/id/${encodeURIComponent(taskId)}/details`;
 }
 
-async function graphFetchJson(url, options = {}) {
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function graphFetchJson(url, options = {}, retryCount = 0) {
   const token = getAccessToken();
   if (!token) {
     const err = new Error(t('todoSessionExpiredMsg'));
@@ -433,6 +441,16 @@ async function graphFetchJson(url, options = {}) {
     const err = new Error(t('todoSessionExpiredMsg'));
     err.code = 'auth';
     throw err;
+  }
+
+  if (res.status === 429 && retryCount < GRAPH_MAX_429_RETRIES) {
+    const retryAfterSec = Number(res.headers.get('Retry-After'));
+    const delayMs =
+      Number.isFinite(retryAfterSec) && retryAfterSec > 0
+        ? Math.min(retryAfterSec * 1000, 30000)
+        : (retryCount + 1) * 1500;
+    await sleep(delayMs);
+    return graphFetchJson(url, options, retryCount + 1);
   }
 
   if (!res.ok) {
@@ -459,13 +477,6 @@ async function fetchAllPaged(initialUrl) {
     nextUrl = data?.['@odata.nextLink'] || null;
   }
   return results;
-}
-
-const GRAPH_CONCURRENCY = 3;
-const GRAPH_MAX_429_RETRIES = 2;
-
-function sleep(ms) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 async function runWithConcurrency(items, concurrency, worker) {
@@ -717,7 +728,7 @@ function renderComboboxDropdownHtml(index, itemKey) {
               type="button"
               class="todo-combo-option ${match.taskId === task.id ? 'is-selected' : ''}"
               onmousedown="event.preventDefault()"
-              onclick="todoSelectTask(${index}, '${escapeHtml(task.id).replace(/'/g, '&#39;')}', '${escapeHtml(task.listId).replace(/'/g, '&#39;')}')"
+              onclick="todoSelectTask(${index}, '${escapeHtml(task.id).replace(/'/g, "\\'")}', '${escapeHtml(task.listId).replace(/'/g, "\\'")}')"
             >${escapeHtml(task.title)}</button>
           `
         )
@@ -745,8 +756,14 @@ export function todoOnComboInput(index, value) {
   if (menuHost) menuHost.innerHTML = renderComboboxDropdownHtml(index, item.key);
   const clearBtn = document.getElementById(`todoComboClear-${index}`);
   if (clearBtn) clearBtn.classList.toggle('hidden', !value && !current.taskId);
+
   const openBtn = document.getElementById(`todoOpenTask-${index}`);
-  if (openBtn) openBtn.classList.add('hidden');
+  if (openBtn) {
+    openBtn.removeAttribute('href');
+    openBtn.setAttribute('aria-disabled', 'true');
+    openBtn.setAttribute('tabindex', '-1');
+    openBtn.classList.add('opacity-50', 'pointer-events-none');
+  }
 }
 
 export function todoOnComboFocus(index) {
@@ -856,7 +873,9 @@ export async function todoExecuteReopen() {
     const entry = toReopen[i];
     if (result.status === 'fulfilled') {
       reopenedCount += 1;
-      const cached = wizardState.tasks.find((tk) => tk.id === entry.taskId && tk.listId === entry.listId);
+      const cached = wizardState.tasks.find(
+        (tk) => tk.id === entry.taskId && tk.listId === entry.listId
+      );
       if (cached) cached.status = 'notStarted';
     } else {
       failed.push({
@@ -883,7 +902,9 @@ export async function todoRetryFailedItem(index) {
     await reopenTodoTask(entry.listId, entry.taskId);
     wizardState.reopenedCount += 1;
     wizardState.failedItems = wizardState.failedItems.filter((f) => f.key !== entry.key);
-    const cached = wizardState.tasks.find((tk) => tk.id === entry.taskId && tk.listId === entry.listId);
+    const cached = wizardState.tasks.find(
+      (tk) => tk.id === entry.taskId && tk.listId === entry.listId
+    );
     if (cached) cached.status = 'notStarted';
   } catch (err) {
     const target = wizardState.failedItems.find((f) => f.key === entry.key);
@@ -920,7 +941,9 @@ function renderStepper() {
 
 function renderStep1(bodyEl, footerEl) {
   const warehouses = Array.isArray(state.warehouses) ? [...state.warehouses] : [];
-  warehouses.sort((a, b) => (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' }));
+  warehouses.sort((a, b) =>
+    (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' })
+  );
 
   const alerts = groupLowStockAlerts(state.items, state.warehouses, wizardState.warehouseFilter);
   const selectedCount = alerts.filter((a) => wizardState.selectedKeys.has(a.key)).length;
@@ -1019,6 +1042,15 @@ function renderStep2(bodyEl, footerEl) {
             };
             const hasSelection = Boolean(match.taskId);
             const showClear = Boolean(hasSelection || match.query);
+            const openHrefAttr = hasSelection
+              ? `href="${escapeHtml(buildTaskOpenUrl(match.listId, match.taskId))}"`
+              : '';
+            const openDisabledAttrs = hasSelection
+              ? ''
+              : 'aria-disabled="true" tabindex="-1"';
+            const openDisabledClass = hasSelection
+              ? ''
+              : 'opacity-50 pointer-events-none';
             return `
               <div class="todo-match-card space-y-2">
                 <div class="flex flex-wrap items-center gap-2 text-start">
@@ -1047,10 +1079,11 @@ function renderStep2(bodyEl, footerEl) {
                   </div>
                   <a
                     id="todoOpenTask-${idx}"
-                    href="${escapeHtml(buildTaskOpenUrl(match.taskId))}"
+                    ${openHrefAttr}
+                    ${openDisabledAttrs}
                     target="_blank"
                     rel="noopener noreferrer"
-                    class="todo-open-link ${hasSelection ? '' : 'hidden'}"
+                    class="todo-open-link ${openDisabledClass}"
                   >${escapeHtml(t('todoOpenInTodoBtn'))}</a>
                 </div>
               </div>
