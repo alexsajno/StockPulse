@@ -227,3 +227,18 @@ html[dir="rtl"] select {
   height: 100dvh;
   max-height: 100dvh;
 }
+
+.header-todo-btn {
+  background-color: #f1f5f9; /* slate-100 */
+  border-color: #cbd5e1;     /* slate-300 */
+  color: #334155;            /* slate-700 */
+}
+
+.header-todo-btn:hover:not(:disabled) {
+  background-color: #e2e8f0; /* slate-200 */
+}
+
+.header-todo-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}

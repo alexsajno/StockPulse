@@ -461,24 +461,53 @@ async function fetchAllPaged(initialUrl) {
   return results;
 }
 
+const GRAPH_CONCURRENCY = 3;
+const GRAPH_MAX_429_RETRIES = 2;
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function runWithConcurrency(items, concurrency, worker) {
+  const results = new Array(items.length);
+  let nextIndex = 0;
+
+  async function runWorker() {
+    while (nextIndex < items.length) {
+      const idx = nextIndex++;
+      results[idx] = await worker(items[idx], idx);
+    }
+  }
+
+  const workers = Array.from(
+    { length: Math.min(concurrency, items.length) },
+    () => runWorker()
+  );
+  await Promise.all(workers);
+  return results;
+}
+
 async function fetchTodoListsAndTasks() {
   const lists = await fetchAllPaged(`${GRAPH_BASE_URL}/me/todo/lists`);
   const sortedLists = lists
     .map((l) => ({ id: l.id, displayName: String(l.displayName || '') }))
-    .sort((a, b) => a.displayName.localeCompare(b.displayName, undefined, { sensitivity: 'base' }));
+    .sort((a, b) =>
+      a.displayName.localeCompare(b.displayName, undefined, { sensitivity: 'base' })
+    );
 
-  const taskArrays = await Promise.all(
-    sortedLists.map(async (list) => {
-      const items = await fetchAllPaged(
-        `${GRAPH_BASE_URL}/me/todo/lists/${encodeURIComponent(list.id)}/tasks?$top=100`
-      );
+  const taskArrays = await runWithConcurrency(
+    sortedLists,
+    GRAPH_CONCURRENCY,
+    async (list) => {
+      const url = `${GRAPH_BASE_URL}/me/todo/lists/${encodeURIComponent(list.id)}/tasks?$top=100`;
+      const items = await fetchAllPaged(url);
       return items.map((task) => ({
         id: task.id,
         listId: list.id,
         title: String(task.title || ''),
         status: String(task.status || 'notStarted')
       }));
-    })
+    }
   );
 
   return {
