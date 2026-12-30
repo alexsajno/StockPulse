@@ -43,3 +43,18 @@ The workflow in `.github/workflows/daily-backup.yml` runs daily (`02:00 UTC`) an
 - `max_capacity_mb` (default: `900`) — Maximum allowed serialized database size in MiB. If the database reaches or exceeds this threshold, the backup is skipped without writing or committing files.
 - `max_backups` (default: `3`) — Maximum number of daily backup JSON files kept in `backups_dir`. When a new backup is created, the oldest excess file(s) are removed before committing.
 - `backups_dir` (default: `"backups"`) — Target directory where backup JSON files and `backup-meta.json` are stored.
+
+## Native Android App (`android/` — `android` Branch)
+
+This branch includes a standalone **Kotlin + Jetpack Compose** native Android app (`com.stockpulse.app`, version `1.0.6`) built for direct APK installation (not Play Store).
+
+### Key Details
+- **Same Firebase backend:** Initialized programmatically in [`AppConfig.kt`](android/app/src/main/java/com/stockpulse/app/data/AppConfig.kt) using the exact credentials from `js/config.js` (`stockpulse-d76da`) — no `google-services.json` required for Email/Password Auth & real-time Firestore sync.
+- **Full feature parity:** Multi-warehouse management & horizontal swipe pager, alphabetical lists, shelving draft manager (with rename cascade & delete guards), item CRUD with unit-aware step increments, low-stock alerts, WebP photo compression, mandatory global custom fields (schema admin), JSON import/export, offline caching & operation queue, swipe-to-delete with Undo, invite deep links (`?join=&key=`), and all 5 languages (`en`, `he` RTL, `es`, `fr`, `ru`).
+- **Send to To Do wizard (Stateless v1):** Uses Microsoft OAuth 2.0 PKCE + Chrome Custom Tabs (`stockpulse://oauth/callback`) with the configured Azure SPA client ID (`2af7cf9a-6f9a-41fe-aef4-60b69d7d2102`). To test live Microsoft sign-in on Android, add `stockpulse://oauth/callback` as a redirect URI in Azure Portal → App registrations → StockPulse → Authentication.
+- **Build APK:**
+  ```bash
+  cd android
+  gradle :app:assembleDebug
+  ```
+  Output: `android/app/build/outputs/apk/debug/app-debug.apk`

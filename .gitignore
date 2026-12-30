@@ -17,3 +17,12 @@ Thumbs.db
 # Node dependencies
 node_modules/
 # dist/
+
+# Android build artifacts
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/.idea/
+*.apk
+*.aab

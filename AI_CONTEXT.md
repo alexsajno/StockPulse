@@ -174,3 +174,18 @@ html[dir="rtl"] select {
   background-color: rgba(15, 23, 42, 0.55);
   backdrop-filter: blur(3px);
 }
+```
+
+## 5. Native Android App (`android/` — `android` Branch Only)
+
+The native Android port lives under `android/` (`com.stockpulse.app`, Kotlin 2.0.20, Jetpack Compose Material 3, Gradle 8.8, `minSdk = 24`, `targetSdk = 35`, `versionName = "1.0.6"`):
+
+- **`data/AppConfig.kt`:** Exact Firebase credentials (initialized programmatically via `FirebaseOptions.Builder()`, no `google-services.json` required), `APP_VERSION`, `GLOBAL_SCHEMA_ID`, `MAX_PHOTO_DATA_URL_LENGTH`, `unitStep()`, and `MicrosoftTodo` config (`CLIENT_ID = "2af7cf9a-6f9a-41fe-aef4-60b69d7d2102"`, `REDIRECT_URI = "stockpulse://oauth/callback"`).
+- **`data/Models.kt`:** Immutable domain models (`Warehouse`, `InventoryList`, `ShelvingLocation`, `InventoryItem`, `CustomField`, `OfflineOp`, `GroupedAlert`, `TodoList`, `TodoTask`, `AppLanguage`) and `IdUtils` (ID/key generation, invite parsing/URL building).
+- **`data/I18n.kt`:** Generated directly from `js/i18n.js` (323 keys × 5 languages: `en`, `he` RTL, `es`, `fr`, `ru`).
+- **`data/OfflineStore.kt`:** `SharedPreferences` cache for `warehouses`, `lists`, `items`, `locations`, `globalFields`, and coalesced `pendingOfflineOps`.
+- **`data/FirebaseRepository.kt`:** Programmatic Firebase init, Auth (Email/Password, register, password reset, delete w/ reauth), real-time Firestore `addSnapshotListener`s, offline queue replay, warehouse invite/leave/member removal.
+- **`data/TodoGraphClient.kt`:** Stateless Microsoft OAuth 2.0 PKCE + Graph `/me/todo/lists` (with `@odata.nextLink` pagination) and `PATCH { status: "notStarted" }`, plus `groupLowStockAlerts()` and `autoMatchTaskForItem()`. Access tokens live in memory only.
+- **`data/PhotoUtils.kt`:** Bitmap WebP lossy compression under `MAX_PHOTO_DATA_URL_LENGTH` (`350000`) and base64 data URL decoding.
+- **`viewmodel/StockPulseViewModel.kt`:** Central `StateFlow<MainUiState>` coordinating connectivity monitoring, auth, sync highlights, CRUD, offline queue, shelving/custom field drafts, JSON import/export, and the 3-step Send to To Do wizard.
+- **`ui/`:** `theme/Theme.kt`, `StockPulseApp.kt`, `SidebarContent.kt`, `MainWorkspace.kt` (`HorizontalPager` warehouse swipe + `SwipeToDismissBox` delete w/ Undo), `Modals.kt`, and `SendToTodoDialog.kt`.
