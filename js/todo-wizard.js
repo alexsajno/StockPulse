@@ -1,4 +1,4 @@
-import { state, escapeHtml } from './state.js';
+import { state, escapeHtml, getActiveWarehouse } from './state.js';
 import { MICROSOFT_TODO_CONFIG } from './config.js';
 import { t, formatText } from './i18n.js';
 import { openModal, closeModal, showToast } from './render.js';
@@ -42,6 +42,7 @@ const wizardState = {
   matches: {}, // { [itemName]: { taskId, listId, title, status, query, openMenu } }
   reopening: false,
   reopenedCount: 0,
+  results: [], // [{ key, name, title, status: 'reopened'|'alreadyOpen'|'unmatched'|'failed', taskId, listId, error }]
   failedItems: [], // [{ key, name, taskId, listId, title, error }]
   retryingKeys: new Set()
 };
@@ -64,6 +65,7 @@ export function syncTodoUiState({ signedIn, isOnline } = {}) {
       ? isOnline
       : Boolean(state.currentUser && state.isDbOnline && navigator.onLine);
   const linked = isMicrosoftTodoLinked();
+  const expired = !linked && hasExpiredTodoSession();
 
   const entryBtn = document.getElementById('sendToTodoBtn');
   if (entryBtn) {
@@ -79,7 +81,11 @@ export function syncTodoUiState({ signedIn, isOnline } = {}) {
 
   const linkBtn = document.getElementById('linkMicrosoftTodoBtn');
   if (linkBtn) {
-    const key = linked ? 'unlinkMicrosoftTodoBtn' : 'linkMicrosoftTodoBtn';
+    const key = linked
+      ? 'unlinkMicrosoftTodoBtn'
+      : expired
+        ? 'reconnectMicrosoftTodoBtn'
+        : 'linkMicrosoftTodoBtn';
     linkBtn.setAttribute('data-i18n', key);
     linkBtn.textContent = t(key);
     linkBtn.classList.toggle('todo-linked', linked);
@@ -87,30 +93,42 @@ export function syncTodoUiState({ signedIn, isOnline } = {}) {
   }
 }
 
-function readStoredSession() {
+function readRawStoredSession() {
   try {
-    const raw = sessionStorage.getItem(MS_TODO_SESSION_KEY);
+    const raw = localStorage.getItem(MS_TODO_SESSION_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     if (!parsed || !parsed.accessToken || !parsed.expiresAt) return null;
-    if (Date.now() >= Number(parsed.expiresAt) - 30000) {
-      sessionStorage.removeItem(MS_TODO_SESSION_KEY);
-      return null;
-    }
     return parsed;
   } catch (_) {
     return null;
   }
 }
 
+function hasExpiredTodoSession() {
+  const parsed = readRawStoredSession();
+  if (!parsed) return false;
+  return Date.now() >= Number(parsed.expiresAt) - 30000;
+}
+
+function readStoredSession() {
+  const parsed = readRawStoredSession();
+  if (!parsed) return null;
+  if (Date.now() >= Number(parsed.expiresAt) - 30000) {
+    return null;
+  }
+  return parsed;
+}
+
 function writeStoredSession(session) {
   try {
-    sessionStorage.setItem(MS_TODO_SESSION_KEY, JSON.stringify(session));
+    localStorage.setItem(MS_TODO_SESSION_KEY, JSON.stringify(session));
   } catch (_) {}
 }
 
 export function clearMicrosoftTodoSession() {
   try {
+    localStorage.removeItem(MS_TODO_SESSION_KEY);
     sessionStorage.removeItem(MS_TODO_SESSION_KEY);
     sessionStorage.removeItem(MS_TODO_PKCE_KEY);
   } catch (_) {}
@@ -407,12 +425,23 @@ function formatAlertSummaryHtml(item) {
   `;
 }
 
-function buildTaskOpenUrl(listId, taskId) {
+function buildTaskWebUrl(listId, taskId) {
   if (!taskId) return MS_TODO_HOME_URL;
   if (listId) {
     return `https://to-do.live.com/tasks/id/${encodeURIComponent(listId)}/${encodeURIComponent(taskId)}/details`;
   }
   return `https://to-do.live.com/tasks/id/${encodeURIComponent(taskId)}/details`;
+}
+
+function buildTaskOpenUrl(listId, taskId) {
+  const webUrl = buildTaskWebUrl(listId, taskId);
+  const isAndroid =
+    typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent || '');
+  if (!isAndroid || !taskId) {
+    return webUrl;
+  }
+  const pathPart = webUrl.replace(/^https:\/\//i, '');
+  return `intent://${pathPart}#Intent;scheme=https;package=com.microsoft.todos;S.browser_fallback_url=${encodeURIComponent(webUrl)};end`;
 }
 
 function sleep(ms) {
@@ -614,9 +643,13 @@ export function openSendToTodoWizard() {
     return;
   }
 
+  const activeWh = getActiveWarehouse();
+  const defaultWhFilter = activeWh ? activeWh.id : 'all';
+  const defaultAlerts = groupLowStockAlerts(state.items, state.warehouses, defaultWhFilter);
+
   wizardState.step = 1;
-  wizardState.warehouseFilter = 'all';
-  wizardState.selectedKeys = new Set(allAlerts.map((a) => a.key));
+  wizardState.warehouseFilter = defaultWhFilter;
+  wizardState.selectedKeys = new Set(defaultAlerts.map((a) => a.key));
   wizardState.selectionInitialized = true;
   wizardState.selectedItems = [];
   wizardState.lists = [];
@@ -627,6 +660,7 @@ export function openSendToTodoWizard() {
   wizardState.matches = {};
   wizardState.reopening = false;
   wizardState.reopenedCount = 0;
+  wizardState.results = [];
   wizardState.failedItems = [];
   wizardState.retryingKeys = new Set();
 
@@ -833,13 +867,37 @@ export function todoClearTask(index) {
 
 export async function todoExecuteReopen() {
   if (wizardState.reopening) return;
+  if (getMissingMatchCount() > 0) return;
 
   const toReopen = [];
+  const resultsList = [];
+
   for (const item of wizardState.selectedItems) {
     const match = wizardState.matches[item.key];
-    if (!match || !match.taskId || !match.listId) continue;
-    // Already active tasks are left untouched silently
-    if (match.status !== 'completed') continue;
+    if (!match || !match.taskId || !match.listId) {
+      resultsList.push({
+        key: item.key,
+        name: item.name,
+        title: '',
+        taskId: null,
+        listId: null,
+        status: 'unmatched',
+        error: t('todoUnmatchedReason')
+      });
+      continue;
+    }
+    if (match.status !== 'completed') {
+      resultsList.push({
+        key: item.key,
+        name: item.name,
+        title: match.title,
+        taskId: match.taskId,
+        listId: match.listId,
+        status: 'alreadyOpen',
+        error: ''
+      });
+      continue;
+    }
     toReopen.push({
       key: item.key,
       name: item.name,
@@ -847,11 +905,21 @@ export async function todoExecuteReopen() {
       listId: match.listId,
       title: match.title
     });
+    resultsList.push({
+      key: item.key,
+      name: item.name,
+      title: match.title,
+      taskId: match.taskId,
+      listId: match.listId,
+      status: 'pending',
+      error: ''
+    });
   }
 
   wizardState.step = 3;
   wizardState.reopening = true;
   wizardState.reopenedCount = 0;
+  wizardState.results = resultsList;
   wizardState.failedItems = [];
   wizardState.retryingKeys = new Set();
   renderTodoWizard();
@@ -862,25 +930,35 @@ export async function todoExecuteReopen() {
     return;
   }
 
-  const results = await Promise.allSettled(
+  const patchOutcomes = await Promise.allSettled(
     toReopen.map((entry) => reopenTodoTask(entry.listId, entry.taskId))
   );
 
   let reopenedCount = 0;
   const failed = [];
 
-  results.forEach((result, i) => {
+  patchOutcomes.forEach((result, i) => {
     const entry = toReopen[i];
+    const row = wizardState.results.find((r) => r.key === entry.key);
     if (result.status === 'fulfilled') {
       reopenedCount += 1;
+      if (row) {
+        row.status = 'reopened';
+        row.error = '';
+      }
       const cached = wizardState.tasks.find(
         (tk) => tk.id === entry.taskId && tk.listId === entry.listId
       );
       if (cached) cached.status = 'notStarted';
     } else {
+      const errorMsg = result.reason?.message || String(result.reason || 'Error');
+      if (row) {
+        row.status = 'failed';
+        row.error = errorMsg;
+      }
       failed.push({
         ...entry,
-        error: result.reason?.message || String(result.reason || 'Error')
+        error: errorMsg
       });
     }
   });
@@ -902,13 +980,21 @@ export async function todoRetryFailedItem(index) {
     await reopenTodoTask(entry.listId, entry.taskId);
     wizardState.reopenedCount += 1;
     wizardState.failedItems = wizardState.failedItems.filter((f) => f.key !== entry.key);
+    const row = wizardState.results.find((r) => r.key === entry.key);
+    if (row) {
+      row.status = 'reopened';
+      row.error = '';
+    }
     const cached = wizardState.tasks.find(
       (tk) => tk.id === entry.taskId && tk.listId === entry.listId
     );
     if (cached) cached.status = 'notStarted';
   } catch (err) {
+    const errorMsg = err?.message || String(err);
     const target = wizardState.failedItems.find((f) => f.key === entry.key);
-    if (target) target.error = err?.message || String(err);
+    if (target) target.error = errorMsg;
+    const row = wizardState.results.find((r) => r.key === entry.key);
+    if (row) row.error = errorMsg;
   } finally {
     wizardState.retryingKeys.delete(entry.key);
     renderTodoWizard();
@@ -940,20 +1026,17 @@ function renderStepper() {
 }
 
 function renderStep1(bodyEl, footerEl) {
-  const warehouses = Array.isArray(state.warehouses) ? [...state.warehouses] : [];
-  warehouses.sort((a, b) =>
-    (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' })
-  );
-
+  const activeWh = getActiveWarehouse();
   const alerts = groupLowStockAlerts(state.items, state.warehouses, wizardState.warehouseFilter);
   const selectedCount = alerts.filter((a) => wizardState.selectedKeys.has(a.key)).length;
 
   const whOptions = [
     `<option value="all" ${wizardState.warehouseFilter === 'all' ? 'selected' : ''}>${escapeHtml(t('todoAllWarehouses'))}</option>`,
-    ...warehouses.map(
-      (wh) =>
-        `<option value="${escapeHtml(wh.id)}" ${wizardState.warehouseFilter === wh.id ? 'selected' : ''}>${escapeHtml(wh.name)}</option>`
-    )
+    ...(activeWh
+      ? [
+          `<option value="${escapeHtml(activeWh.id)}" ${wizardState.warehouseFilter === activeWh.id ? 'selected' : ''}>${escapeHtml(activeWh.name)}</option>`
+        ]
+      : [])
   ].join('');
 
   const listHtml =
@@ -1137,26 +1220,67 @@ function renderStep3(bodyEl, footerEl) {
       ? formatText('todoReopenedSummaryOne', { count: wizardState.reopenedCount })
       : formatText('todoReopenedSummaryMany', { count: wizardState.reopenedCount });
 
-  const errorsHtml =
-    wizardState.failedItems.length === 0
+  const statusMeta = {
+    reopened: {
+      label: t('todoStatusReopened'),
+      cls: 'bg-emerald-50 border-emerald-200',
+      badge: 'bg-emerald-100 text-emerald-800'
+    },
+    alreadyOpen: {
+      label: t('todoStatusAlreadyOpen'),
+      cls: 'bg-indigo-50 border-indigo-200',
+      badge: 'bg-indigo-100 text-indigo-800'
+    },
+    unmatched: {
+      label: t('todoStatusUnmatched'),
+      cls: 'bg-amber-50 border-amber-200',
+      badge: 'bg-amber-100 text-amber-800'
+    },
+    failed: {
+      label: t('todoStatusFailed'),
+      cls: 'bg-rose-50 border-rose-200',
+      badge: 'bg-rose-100 text-rose-800'
+    }
+  };
+
+  const rows = Array.isArray(wizardState.results) ? wizardState.results : [];
+  const breakdownHtml =
+    rows.length === 0
       ? ''
       : `
         <div class="mt-4 space-y-2 text-start">
-          ${wizardState.failedItems
-            .map((entry, idx) => {
+          ${rows
+            .map((entry) => {
+              const meta = statusMeta[entry.status] || statusMeta.unmatched;
+              const failIdx =
+                entry.status === 'failed'
+                  ? wizardState.failedItems.findIndex((f) => f.key === entry.key)
+                  : -1;
               const retrying = wizardState.retryingKeys.has(entry.key);
+              const detailText = entry.error
+                ? `<p class="text-xs text-slate-600 break-words mt-0.5">${escapeHtml(entry.error)}</p>`
+                : entry.title && entry.title !== entry.name
+                  ? `<p class="text-xs text-slate-500 break-words mt-0.5">${escapeHtml(entry.title)}</p>`
+                  : '';
               return `
-                <div class="p-3 rounded-xl border border-rose-200 bg-rose-50 flex items-center justify-between gap-3">
-                  <div class="min-w-0">
-                    <p class="text-sm font-semibold text-rose-900 truncate">${escapeHtml(entry.title || entry.name)}</p>
-                    <p class="text-xs text-rose-700 break-words">${escapeHtml(entry.error)}</p>
+                <div class="p-3 rounded-xl border ${meta.cls} flex items-center justify-between gap-3">
+                  <div class="min-w-0 flex-1 text-start">
+                    <div class="flex flex-wrap items-center gap-2">
+                      <p class="text-sm font-semibold text-slate-900 break-words">${escapeHtml(entry.name)}</p>
+                      <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold ${meta.badge} whitespace-nowrap">${escapeHtml(meta.label)}</span>
+                    </div>
+                    ${detailText}
                   </div>
-                  <button
-                    type="button"
-                    onclick="todoRetryFailedItem(${idx})"
-                    ${retrying ? 'disabled' : ''}
-                    class="px-3 py-1.5 rounded-lg border border-rose-300 bg-white hover:bg-rose-100 text-xs font-semibold text-rose-700 shrink-0 disabled:opacity-50"
-                  >${escapeHtml(t('todoRetryBtn'))}</button>
+                  ${
+                    entry.status === 'failed' && failIdx >= 0
+                      ? `<button
+                          type="button"
+                          onclick="todoRetryFailedItem(${failIdx})"
+                          ${retrying ? 'disabled' : ''}
+                          class="px-3 py-1.5 rounded-lg border border-rose-300 bg-white hover:bg-rose-100 text-xs font-semibold text-rose-700 shrink-0 disabled:opacity-50"
+                        >${escapeHtml(t('todoRetryBtn'))}</button>`
+                      : ''
+                  }
                 </div>
               `;
             })
@@ -1165,14 +1289,15 @@ function renderStep3(bodyEl, footerEl) {
       `;
 
   bodyEl.innerHTML = `
-    <div class="py-6 text-center space-y-2">
+    <div class="py-4 text-center space-y-2">
       <div class="w-12 h-12 mx-auto rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center">
         <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/>
         </svg>
       </div>
-      <p class="text-base font-bold text-slate-900">${escapeHtml(summaryText)}</p>
-      ${errorsHtml}
+      <h4 class="text-base font-bold text-slate-900">${escapeHtml(t('todoDoneSummaryTitle'))}</h4>
+      <p class="text-sm font-semibold text-slate-700">${escapeHtml(summaryText)}</p>
+      ${breakdownHtml}
     </div>
   `;
 

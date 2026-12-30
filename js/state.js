@@ -408,7 +408,13 @@ export function escapeHtml(str) {
 }
 
 export function getActiveWarehouse() {
-  if (!Array.isArray(state.warehouses) || !state.warehouses.length) return null;
+  if (!Array.isArray(state.warehouses) || !state.warehouses.length) {
+    state.activeWarehouseId = null;
+    try {
+      localStorage.removeItem('sp_active_wh');
+    } catch (_) {}
+    return null;
+  }
   if (!state.activeWarehouseId) {
     const first = state.warehouses[0];
     state.activeWarehouseId = first.id;

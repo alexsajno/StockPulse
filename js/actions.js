@@ -1272,6 +1272,8 @@ export async function deleteItemWithUndo(itemId) {
     removeLocalItem(itemId);
     if (isOfflineNow()) {
       renderAll();
+    } else {
+      renderItems();
     }
     uiState.lastDeletedItem = deletedItem;
   } catch (err) {
@@ -1307,6 +1309,8 @@ export async function deleteItemWithUndo(itemId) {
         upsertLocalItem(restored);
         if (isOfflineNow()) {
           renderAll();
+        } else {
+          renderItems();
         }
         toast.remove();
       } catch (err) {
@@ -1319,6 +1323,14 @@ export async function deleteItemWithUndo(itemId) {
     uiState.lastDeletedItem = null;
     toast.remove();
   }, 5000);
+}
+
+export function clearSearch() {
+  const input = document.getElementById('searchInput');
+  if (!input) return;
+  input.value = '';
+  renderItems();
+  input.focus();
 }
 
 export function openLightbox(itemId) {

@@ -229,13 +229,14 @@ html[dir="rtl"] select {
 }
 
 .header-todo-btn {
-  background-color: #f1f5f9; /* slate-100 */
-  border-color: #cbd5e1;     /* slate-300 */
-  color: #334155;            /* slate-700 */
+  background-color: #2564cf;
+  border-color: #2564cf;
+  color: #ffffff;
 }
 
 .header-todo-btn:hover:not(:disabled) {
-  background-color: #e2e8f0; /* slate-200 */
+  background-color: #1e54b3;
+  border-color: #1e54b3;
 }
 
 .header-todo-btn:disabled {

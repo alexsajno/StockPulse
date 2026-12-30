@@ -16,6 +16,27 @@
   border-color: #1a4ea8;
 }
 
+/* Ensure overflow-x clipping on body does not break position: sticky */
+body {
+  overflow-x: clip !important;
+}
+
+.header-todo-btn {
+  background-color: #2564cf;
+  border-color: #2564cf;
+  color: #ffffff;
+}
+
+.header-todo-btn:hover:not(:disabled) {
+  background-color: #1e54b3;
+  border-color: #1e54b3;
+}
+
+.header-todo-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
 .todo-entry-btn {
   width: 2rem;
   height: 2rem;

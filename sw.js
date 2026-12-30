@@ -1,4 +1,5 @@
-const DEFAULT_APP_VERSION = 'v1';
+const DEFAULT_APP_VERSION = 'v2';
+const SW_CACHE_REVISION = 'r2';
 const CACHE_PREFIX = 'stockpulse-';
 const APP_SHELL = [
   './',
@@ -34,7 +35,7 @@ async function getAppVersion() {
 
 async function getCacheName() {
   const version = await getAppVersion();
-  return `${CACHE_PREFIX}${version}`;
+  return `${CACHE_PREFIX}${version}-${SW_CACHE_REVISION}`;
 }
 
 async function cleanupOldCaches(activeCacheName) {

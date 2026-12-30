@@ -15,7 +15,8 @@ import {
   closeModal,
   toggleSidebar,
   setMoveItemToSameListCallback,
-  setTodoUiSyncCallback
+  setTodoUiSyncCallback,
+  syncStickyToolbarOffset
 } from './render.js';
 import {
   setTodoLinkChangeCallback,
@@ -78,6 +79,7 @@ import {
   onMoveWarehouseChanged,
   confirmMoveItem,
   deleteItemWithUndo,
+  clearSearch,
   openLightbox,
   openShelvingModal,
   onNewShelfInputChanged,
@@ -138,6 +140,7 @@ const globalHandlers = {
   onMoveWarehouseChanged,
   confirmMoveItem,
   deleteItemWithUndo,
+  clearSearch,
   openLightbox,
   openShelvingModal,
   onNewShelfInputChanged,
@@ -398,6 +401,7 @@ function bootstrap() {
   checkEnvironmentWarnings();
   applyTranslations();
   renderAll();
+  window.addEventListener('resize', syncStickyToolbarOffset);
   handleMicrosoftOAuthCallback();
   initFirebase();
 }
