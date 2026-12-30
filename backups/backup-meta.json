@@ -1,10 +1,10 @@
 {
-  "lastBackupAt": "2026-12-29T09:11:55.677Z",
-  "lastBackupFile": "backups/stockpulse-backup-2026-12-29.json",
+  "lastBackupAt": "2026-12-30T09:02:15.917Z",
+  "lastBackupFile": "backups/stockpulse-backup-2026-12-30.json",
   "projectId": "stockpulse-d76da",
   "collectionCount": 18,
   "documentCount": 137,
-  "databaseSizeBytes": 2849001,
+  "databaseSizeBytes": 2848990,
   "databaseSizeMB": 2.717,
   "maxCapacityMB": 100,
   "maxBackups": 3,
